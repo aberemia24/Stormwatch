@@ -35,6 +35,16 @@ Stormwatch hands the display to the game's own aura frames, so nothing has to be
 
 The glow works on Blizzard's bars, **ElvUI**, Bartender4 and Dominos.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="media/five-stacks.png" width="300"><br><b>5 stacks</b><br>Full overlay, Lightning Bolt glows on the bar</td>
+    <td align="center"><img src="media/building-stacks.png" width="300"><br><b>Building up</b><br>The overlay grows with each stack</td>
+    <td align="center"><img src="media/reminders.png" width="300"><br><b>Pre-pull reminders</b><br>Missing shield or weapon imbue</td>
+  </tr>
+</table>
+
 ## Install
 
 - **CurseForge app:** search for *Stormwatch*, pick World of Warcraft: Forever, click Install.
