@@ -4,6 +4,7 @@
 ## Author: Ere
 ## Version: @project-version@
 ## Category: Class
+## X-Curse-Project-ID: 1851105
 ## SavedVariables: StormwatchDB
 ## IconTexture: Interface\Icons\Spell_Shaman_MaelstromWeapon
 ## AddonCompartmentFunc: Stormwatch_OnAddonCompartmentClick
