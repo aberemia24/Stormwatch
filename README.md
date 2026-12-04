@@ -22,7 +22,7 @@
 You build Maelstrom Weapon stacks. At 5 stacks your next Lightning Bolt is instant and free.
 Stormwatch makes that impossible to miss.
 
-| | |
+| Feature | What you get |
 |---|---|
 | **Stack overlay** | A retail-style image above your character that fills in with every stack. |
 | **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. |
