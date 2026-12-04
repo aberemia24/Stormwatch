@@ -1,0 +1,24 @@
+# Push a tag like v1.0.1 and this builds the zip, attaches it to a GitHub release
+# and uploads it to CurseForge (needs the CF_API_KEY repository secret and
+# "## X-Curse-Project-ID" in Stormwatch.toc).
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: BigWigsMods/packager@v2

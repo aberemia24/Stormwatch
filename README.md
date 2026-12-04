@@ -1,0 +1,65 @@
+<p align="center">
+  <img src="media/logo-512.png" width="160" alt="Stormwatch logo">
+</p>
+
+<h1 align="center">Stormwatch</h1>
+
+<p align="center">
+  <b>Maelstrom Weapon, the way it should look.</b><br>
+  An Enhancement Shaman addon for <b>World of Warcraft: Forever</b>.
+</p>
+
+<p align="center">
+  <img alt="WoW Forever" src="https://img.shields.io/badge/WoW-Forever%201.60-1f5bff">
+  <img alt="Class" src="https://img.shields.io/badge/class-Shaman-0070DD">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-ffb800">
+</p>
+
+---
+
+## What it does
+
+You build Maelstrom Weapon stacks. At 5 stacks your next Lightning Bolt is instant and free.
+Stormwatch makes that impossible to miss.
+
+| | |
+|---|---|
+| **Stack overlay** | A retail-style image above your character that fills in with every stack. |
+| **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. |
+| **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
+| **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
+| **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. |
+
+It works **in combat**, including the parts the game normally hides from addons:
+Stormwatch hands the display to the game's own aura frames, so nothing has to be read or guessed.
+
+The glow works on Blizzard's bars, **ElvUI**, Bartender4 and Dominos.
+
+## Install
+
+- **CurseForge app:** search for *Stormwatch*, pick World of Warcraft: Forever, click Install.
+- **By hand:** download the latest zip from [Releases](../../releases) and extract the `Stormwatch`
+  folder into `World of Warcraft\_forever_\Interface\AddOns\`.
+
+## Use
+
+Everything is in **Esc → Options → AddOns → Stormwatch**, or left-click the minimap button.
+
+| Command | What it does |
+|---|---|
+| `/swatch` | Open the settings |
+| `/swatch test` | Show the 5-stack look for 5 seconds |
+| `/swatch unlock` / `lock` | Drag the frames where you want them |
+| `/swatch status` | Check that everything was built |
+| `/swatch reset` | Back to default settings |
+
+Right-click the minimap button to unlock the frames.
+
+## Feedback
+
+Found a bug or have an idea? [Open an issue](../../issues). Please include what you saw and,
+if you use BugSack, the error text.
+
+## License
+
+[MIT](LICENSE). Bundled libraries (LibStub, CallbackHandler, LibDataBroker, LibDBIcon) keep their own licenses.

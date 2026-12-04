@@ -1,0 +1,654 @@
+-- Enhancement tracker strip + pre-pull reminders.
+--
+-- Icons: Flame Shock (target), Stormstrike debuff (target), Lightning/Water
+-- Shield with charges (player), Rage of the Farseer (player).
+-- Each icon has two layers:
+--   * our placeholder underneath: a dimmed icon with a red edge = "not up";
+--   * the game-driven slots on top (colored border, icon, duration swipe and
+--     text, stack count, expiring pulse), shown by the game only while the
+--     aura is up.
+-- The game's icon is opaque, so it covers the placeholder exactly while the
+-- aura exists: a "missing" warning that also works in combat.
+local _, ns = ...
+
+ns.TRACKERS = {
+	{
+		key = "flameShock",
+		ring = "time",
+		opt = "trackFlameShock",
+		unit = "target",
+		filter = "HARMFUL|PLAYER",
+		warn = true,
+		ids = { 8050, 8052, 8053, 10447, 10448, 29228 },
+	},
+	{ key = "stormstrike", opt = "trackStormstrike", unit = "target", filter = "HARMFUL|PLAYER", ids = { 17364 } },
+	{
+		key = "shield",
+		ring = "stacks",
+		opt = "trackShield",
+		unit = "player",
+		filter = "HELPFUL",
+		warn = true,
+		count = true,
+		ids = { 324, 325, 905, 945, 8134, 10431, 10432, 25469, 25472, 408510, 52127 },
+	},
+	{ key = "farseer", opt = "trackFarseer", unit = "player", filter = "HELPFUL", cooldown = true, ids = { 425336 } },
+}
+
+-- by key, so the order of the list above can change freely
+ns.TRACKER = {}
+for _, def in ipairs(ns.TRACKERS) do
+	ns.TRACKER[def.key] = def
+end
+
+local IMBUES = { 8232, 8017, 8024, 8033 } -- Windfury, Rockbiter, Flametongue, Frostbrand (rank 1)
+local SHIELDS = { 324, 408510 } -- Lightning Shield, Water Shield (rank 1)
+
+-- Is a spell (any rank) known? true/false; the name lookup only answers for known spells
+local function Known(id)
+	local name = C_Spell and ns.Get(C_Spell.GetSpellName, id)
+	if not name then
+		return false
+	end
+	local info = ns.Get(C_Spell.GetSpellInfo, name)
+	return type(info) == "table"
+end
+
+-- The listed IDs plus the rank the player knows (Forever may use new IDs)
+local function IdSet(list)
+	local set = {}
+	for _, id in ipairs(list) do
+		set[id] = true
+	end
+	for _, id in ipairs(list) do
+		local name = C_Spell and ns.Get(C_Spell.GetSpellName, id)
+		local info = name and ns.Get(C_Spell.GetSpellInfo, name)
+		if type(info) == "table" and type(info.spellID) == "number" and not ns.Secret(info.spellID) then
+			set[info.spellID] = true
+		end
+	end
+	return set
+end
+
+local function AnyKnown(list)
+	for _, id in ipairs(list) do
+		if Known(id) then
+			return true
+		end
+	end
+	return false
+end
+
+local function FormatTime(s)
+	if s >= 60 then
+		return ("%d:%02d"):format(s / 60, s % 60)
+	end
+	return ("%d"):format(s + 0.5)
+end
+
+--------------------------------------------------
+-- Rage of the Farseer cooldown (ours: cooldowns are hidden from addons in combat)
+--------------------------------------------------
+local farseer = { start = 0, duration = 0 }
+
+-- The cooldown seen out of combat (saved), else the API's base cooldown
+-- (absent from Forever's API docs), else a guess
+local function FarseerBaseCooldown()
+	local seen = ns.db and ns.db.farseerCD
+	if type(seen) == "number" and seen > 0 then
+		return seen
+	end
+	local id = ns.TRACKER.farseer.ids[1]
+	local ms = GetSpellBaseCooldown and ns.Get(GetSpellBaseCooldown, id)
+	if type(ms) == "number" and ms > 0 then
+		return ms / 1000
+	end
+	return 180
+end
+
+-- Out of combat the real cooldown is readable: keep ours in step with it
+local function SyncFarseer()
+	if InCombatLockdown() or not C_Spell then
+		return
+	end
+	local cd = ns.Get(C_Spell.GetSpellCooldown, ns.TRACKER.farseer.ids[1])
+	if
+		type(cd) == "table"
+		and not ns.Secret(cd.startTime)
+		and not ns.Secret(cd.duration)
+		and type(cd.duration) == "number"
+		and cd.duration > 1.5
+	then
+		farseer.start, farseer.duration = cd.startTime, cd.duration
+		if cd.duration > 10 and ns.db then
+			ns.db.farseerCD = cd.duration -- the real cooldown, for the next fight
+		end
+	elseif type(cd) == "table" and not ns.Secret(cd.duration) and cd.duration == 0 then
+		farseer.start, farseer.duration = 0, 0
+	end
+end
+
+--------------------------------------------------
+-- STRIP
+--------------------------------------------------
+local function MakeStrip()
+	local db = ns.db
+	local host = CreateFrame("Frame", nil, UIParent)
+	host:SetSize(10, db.iconSize) -- sized by "Tracker icon size", not the overlay's scale
+	host:SetFrameStrata("MEDIUM")
+	host:SetClampedToScreen(true)
+	local p = db.trackPoint
+	host:SetPoint(p[1], p[2] or "UIParent", p[3], p[4], p[5])
+	host:SetMovable(true)
+	host:RegisterForDrag("LeftButton")
+	host:SetScript("OnDragStart", function(self)
+		self:StartMoving()
+	end)
+	host:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		local a, _, ra, x, y = self:GetPoint()
+		db.trackPoint = { a, "UIParent", ra, x, y }
+	end)
+	host.mover = host:CreateTexture(nil, "BACKGROUND")
+	host.mover:SetPoint("TOPLEFT", -4, 4)
+	host.mover:SetPoint("BOTTOMRIGHT", 4, -4)
+	host.mover:SetColorTexture(0.2, 0.5, 1, 0.25)
+	host.mover:Hide()
+	return host
+end
+
+local function Edge(parent, layer, r, g, b, a)
+	local e = parent:CreateTexture(nil, layer)
+	e:SetPoint("TOPLEFT", -2, 2)
+	e:SetPoint("BOTTOMRIGHT", 2, -2)
+	e:SetColorTexture(r, g, b, a)
+	return e
+end
+
+-- Our layer under the game's icon
+local function Placeholder(holder, def)
+	local ph = CreateFrame("Frame", nil, holder)
+	ph:SetAllPoints(holder)
+	ph:SetFrameLevel(holder:GetFrameLevel()) -- strictly under every game-driven layer
+	ph.edge = Edge(ph, "BACKGROUND", 1, 0.15, 0.15, def.warn and 0.9 or 0)
+	ph.icon = ph:CreateTexture(nil, "ARTWORK")
+	ph.icon:SetAllPoints()
+	ph.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	ph.icon:SetTexture(C_Spell and ns.Get(C_Spell.GetSpellTexture, def.ids[1]) or 134400)
+	ph.icon:SetDesaturated(true)
+	ph.icon:SetAlpha(def.cooldown and 1 or 0.45)
+	if def.cooldown then
+		ph.shade = ph:CreateTexture(nil, "OVERLAY")
+		ph.shade:SetPoint("BOTTOMLEFT")
+		ph.shade:SetPoint("BOTTOMRIGHT")
+		ph.shade:SetColorTexture(0, 0, 0, 0.6)
+		ph.text = ph:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+		ph.text:SetPoint("CENTER")
+		ph:SetScript("OnUpdate", function(self)
+			local left = farseer.start + farseer.duration - GetTime()
+			if left > 0 then
+				self.icon:SetDesaturated(true)
+				self.shade:SetHeight(math.max(1, holder:GetHeight() * left / farseer.duration))
+				self.shade:Show()
+				self.text:SetText(FormatTime(left))
+			else
+				self.icon:SetDesaturated(false)
+				self.shade:Hide()
+				self.text:SetText("")
+			end
+		end)
+	end
+	return ph
+end
+
+-- "Running out": the game plays these while the aura is in its refresh window
+-- (pandemic: roughly the last 30% for most DoTs and buffs that carry time over)
+local function ExpiringPulse(target)
+	local g = target:CreateAnimationGroup()
+	g:SetLooping("BOUNCE")
+	local s = g:CreateAnimation("Scale")
+	s:SetScaleFrom(1, 1)
+	s:SetScaleTo(1.22, 1.22)
+	s:SetDuration(0.4)
+	s:SetSmoothing("IN_OUT")
+	return g
+end
+
+-- "Gone": our placeholder pops (grows, flashes red) when the game hides the icon
+local function GonePop(ph)
+	local g = ph:CreateAnimationGroup()
+	local up = g:CreateAnimation("Scale")
+	up:SetScaleFrom(1, 1)
+	up:SetScaleTo(1.4, 1.4)
+	up:SetDuration(0.15)
+	up:SetOrder(1)
+	local down = g:CreateAnimation("Scale")
+	down:SetScaleFrom(1.4, 1.4)
+	down:SetScaleTo(1, 1)
+	down:SetDuration(0.25)
+	down:SetOrder(2)
+	ph.flash = ph:CreateTexture(nil, "OVERLAY")
+	ph.flash:SetAllPoints()
+	ph.flash:SetColorTexture(1, 0.1, 0.1, 0)
+	local fl = g:CreateAnimation("Alpha")
+	fl:SetTarget(ph.flash)
+	fl:SetFromAlpha(0.7)
+	fl:SetToAlpha(0)
+	fl:SetDuration(0.4)
+	fl:SetOrder(1)
+	return g
+end
+
+local quietUntil = 0 -- target swaps hide icons too: no pop for those
+function ns.QuietPops(seconds)
+	quietUntil = GetTime() + (seconds or 0.4)
+end
+
+--------------------------------------------------
+-- COLORED BORDERS (game-driven, so they work in combat)
+--------------------------------------------------
+-- Layers, bottom to top: our red "missing" edge (placeholder), then slots the
+-- game shows only while the aura is up: a dark border that hides the red one,
+-- then colored borders, then the icon itself on top (it covers the middle,
+-- so each layer reads as a 2 px frame).
+local WHITE8 = "Interface\\Buttons\\WHITE8X8"
+local YELLOW = { 1, 0.82, 0.1 }
+local ORANGE = { 1, 0.45, 0 }
+local DARK = { 0, 0, 0 }
+local TIME_STEPS = { { 0.5, YELLOW }, { 0.25, ORANGE } } -- share of the DoT left
+
+local function RingSlot(container, holder, def, ids, key, level, setup)
+	container:AddAuraSlot(def.key .. "_" .. key, def.filter, {
+		candidateFilters = { includeSpellIDs = ids },
+		initializeFrame = ns.SafeInit(def.key .. "_" .. key, function(f)
+			pcall(f.SetMouseClickEnabled, f, false)
+			pcall(f.EnableMouseMotion, f, false)
+			f:ClearAllPoints()
+			f:SetAllPoints(holder)
+			f:SetFrameLevel(holder:GetFrameLevel() + 3 + level)
+			setup(f)
+		end),
+	})
+end
+
+local function RingBar(f, holder, color)
+	local b = ns.GateBar(f)
+	b:SetPoint("TOPLEFT", holder, "TOPLEFT", -2, 2)
+	b:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 2, -2)
+	b.art:SetColorTexture(color[1], color[2], color[3], 1)
+	return b
+end
+
+local function BuildRings(container, holder, def, ids)
+	-- dark border whenever the aura is up (covers the red "missing" edge)
+	RingSlot(container, holder, def, ids, "base", 1, function(f)
+		local t = f:CreateTexture(nil, "BACKGROUND")
+		t:SetPoint("TOPLEFT", holder, "TOPLEFT", -2, 2)
+		t:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 2, -2)
+		t:SetColorTexture(0, 0, 0, 1)
+	end)
+	if def.ring == "stacks" then
+		-- shown from N charges up; higher layers cover lower ones:
+		-- 1 = orange, 2 = yellow, 3+ = dark again
+		for n, color in ipairs({ ORANGE, YELLOW, DARK }) do
+			RingSlot(container, holder, def, ids, "c" .. n, 1 + n, function(f)
+				f:SetApplicationBar(RingBar(f, holder, color), { minApplications = n, maxApplications = n })
+			end)
+		end
+	elseif def.ring == "time" then
+		-- An invisible, very long duration bar whose fill shrinks with the time
+		-- left. It is placed so the end of its fill crosses our border's left
+		-- edge exactly when the time left drops below the step. A clip window
+		-- from that point to the right shows the colored border only after.
+		for i, step in ipairs(TIME_STEPS) do
+			local share, color = step[1], step[2]
+			RingSlot(container, holder, def, ids, "t" .. i, 1 + i, function(f)
+				local size = holder:GetHeight() + 4
+				local L = size * 200
+				local d = CreateFrame("StatusBar", nil, f)
+				d:SetStatusBarTexture(WHITE8)
+				d:SetStatusBarColor(0, 0, 0, 0)
+				d:SetSize(L, size)
+				d:SetPoint("TOPLEFT", holder, "TOPLEFT", -2 - L * share, 2)
+				local fill = d:GetStatusBarTexture()
+				local clip = CreateFrame("Frame", nil, f)
+				clip:SetClipsChildren(true)
+				clip:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+				clip:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 2, -2)
+				local ring = clip:CreateTexture(nil, "ARTWORK")
+				ring:SetPoint("TOPLEFT", holder, "TOPLEFT", -2, 2)
+				ring:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 2, -2)
+				ring:SetColorTexture(color[1], color[2], color[3], 1)
+				local dir = Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime or 1
+				f:SetDurationBar(d, { direction = dir })
+			end)
+		end
+	end
+end
+
+local function BuildIcon(holder, def)
+	local db = ns.db
+	local container = CreateFrame("AuraContainer", nil, holder, "CustomAuraContainerTemplate")
+	container:SetUnit(def.unit)
+	container:SetAllPoints(holder)
+	ns.TrackContainer(container, def.unit)
+	local ids = IdSet(def.ids)
+	if def.ring then
+		ns.Run("rings " .. def.key, BuildRings, container, holder, def, ids)
+	end
+	local frame = container:AddAuraSlot(def.key, def.filter, {
+		candidateFilters = { includeSpellIDs = ids },
+		initializeFrame = ns.SafeInit(def.key, function(f)
+			pcall(f.SetMouseClickEnabled, f, false)
+			pcall(f.EnableMouseMotion, f, false)
+			f:ClearAllPoints()
+			f:SetAllPoints(holder)
+			f:SetFrameLevel(holder:GetFrameLevel() + 10)
+			-- everything sits in "body" so the expiring pulse scales it as one
+			local body = CreateFrame("Frame", nil, f)
+			body:SetAllPoints(f)
+			local icon = body:CreateTexture(nil, "ARTWORK")
+			icon:SetAllPoints(body)
+			icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			f:SetIcon(icon)
+			local cd = CreateFrame("Cooldown", nil, body, "CooldownFrameTemplate")
+			cd:SetAllPoints(body)
+			pcall(cd.SetDrawEdge, cd, false)
+			pcall(cd.SetHideCountdownNumbers, cd, true)
+			f:SetDurationCooldown(cd)
+			local top = CreateFrame("Frame", nil, body)
+			top:SetAllPoints(body)
+			top:SetFrameLevel(cd:GetFrameLevel() + 2)
+			local t = top:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+			t:SetPoint("CENTER", body, "CENTER", 0, 0)
+			f:SetDurationText(t)
+			if def.count then
+				local c = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+				c:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -1, 2)
+				f:SetApplicationCount(c)
+			end
+			if db.expireAlert then
+				ns.Run("pandemic pulse " .. def.key, f.AddPandemicActiveAnimation, f, ExpiringPulse(body))
+				local watch = CreateFrame("Frame", nil, f)
+				watch:SetScript("OnHide", function()
+					if GetTime() > quietUntil and holder.pop and holder:GetAlpha() > 0 then
+						holder.pop:Stop()
+						holder.pop:Play()
+					end
+				end)
+			end
+			if def.cooldown then
+				-- the buff appearing means it was just cast: start our cooldown.
+				-- OnShow also fires on a rebuild, /reload or Alt+Z with the buff
+				-- already up: only start when no cooldown is running yet.
+				local trig = CreateFrame("Frame", nil, f)
+				trig:SetScript("OnHide", function(self)
+					self.parentHid = not UIParent:IsShown()
+				end)
+				trig:SetScript("OnShow", function(self)
+					local fresh = not self.parentHid
+					self.parentHid = nil
+					if fresh and farseer.start + farseer.duration <= GetTime() then
+						farseer.start, farseer.duration = GetTime(), FarseerBaseCooldown()
+					end
+				end)
+			end
+		end),
+	})
+	if not frame then
+		error("aura slot '" .. def.key .. "' unavailable")
+	end
+	return container
+end
+
+function ns.BuildTracker()
+	local db = ns.db
+	ns.QuietPops(1)
+	ns.Abandon(ns.trackHost)
+	ns.trackHost, ns.trackIcons = nil, {}
+	ns.trackKnown = ns.TrackerKnownKey()
+	local host = MakeStrip()
+	ns.trackHost = host
+	local size, gap = db.iconSize, 4
+	local n = 0
+	for _, def in ipairs(ns.TRACKERS) do
+		if db[def.opt] and AnyKnown(def.ids) then
+			local holder = CreateFrame("Frame", nil, host)
+			holder:SetSize(size, size)
+			holder:SetPoint("LEFT", host, "LEFT", n * (size + gap), 0)
+			holder.def = def
+			holder.placeholder = Placeholder(holder, def)
+			holder.pop = GonePop(holder.placeholder)
+			local ok, res = pcall(BuildIcon, holder, def)
+			if ok then
+				holder.container = res
+			else
+				ns.Run("tracker " .. def.key, error, res)
+			end
+			ns.trackIcons[#ns.trackIcons + 1] = holder
+			n = n + 1
+		end
+	end
+	host:SetWidth(math.max(1, n * (size + gap) - gap))
+	SyncFarseer()
+	ns.UpdateTargetIcons()
+end
+
+-- Which trackers have a known spell: when this changes (a spell learned on
+-- level up), the strip is rebuilt so the new icon appears without /reload
+function ns.TrackerKnownKey()
+	local k = ""
+	for _, def in ipairs(ns.TRACKERS) do
+		k = k .. (AnyKnown(def.ids) and "1" or "0")
+	end
+	return k
+end
+
+-- Target icons only make sense on something you can attack
+function ns.UpdateTargetIcons()
+	local hostile = UnitExists("target")
+		and ns.Get(UnitCanAttack, "player", "target") ~= false
+		and ns.Get(UnitIsDead, "target") ~= true
+	for _, holder in ipairs(ns.trackIcons or {}) do
+		if holder.def.unit == "target" then
+			holder:SetAlpha((hostile or ns.unlocked or ns.previewing) and 1 or 0)
+			if holder.container then
+				ns.Run("target refresh", holder.container.UpdateAllAuras, holder.container)
+			end
+		end
+	end
+end
+
+--------------------------------------------------
+-- PRE-PULL REMINDERS (out of combat)
+--------------------------------------------------
+local reminder = CreateFrame("Frame", nil, UIParent)
+reminder:SetSize(260, 20)
+reminder.text = reminder:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+reminder.text:SetPoint("TOP")
+reminder.text:SetJustifyH("CENTER")
+reminder:Hide()
+ns.reminder = reminder
+
+-- In a PvP match, a boss encounter, a keystone or a restricted map the game hides
+-- aura data from addons (secret values / nil), so "not found" means "can't see".
+local RESTRICTIONS = { "PvPMatch", "Encounter", "ChallengeMode", "Map" }
+local function AurasHidden()
+	local api, types = C_RestrictedActions, Enum.AddOnRestrictionType
+	if not (api and api.IsAddOnRestrictionActive and types) then
+		return false
+	end
+	for _, name in ipairs(RESTRICTIONS) do
+		if types[name] and ns.Get(api.IsAddOnRestrictionActive, types[name]) == true then
+			return true
+		end
+	end
+	return false
+end
+
+-- true / false, or nil when the game does not let us see the answer
+local function PlayerHasAny(list)
+	for id in pairs(IdSet(list)) do
+		local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+		if ok and a ~= nil then
+			if ns.Secret(a) then
+				return nil
+			end
+			return true
+		end
+	end
+	return false
+end
+
+local function OffhandIsWeapon()
+	local item = GetInventoryItemID("player", 17)
+	if not item then
+		return false
+	end
+	local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(item)
+	return classID == 2
+end
+
+-- {hasEnchant, secondsLeft} for a weapon slot, or nil when unreadable
+local function Imbue(slot)
+	if C_Item and C_Item.GetWeaponEnchantInfo and Enum.WeaponSlot then
+		local list = ns.Get(C_Item.GetWeaponEnchantInfo, slot)
+		if type(list) ~= "table" then
+			return nil
+		end
+		for _, e in pairs(list) do
+			if type(e) ~= "table" or ns.Secret(e.hasEnchant) or ns.Secret(e.timeLeft) then
+				return nil
+			end
+			if e.hasEnchant == true then
+				return true, (e.timeLeft or 0) / 1000
+			end
+		end
+		return false, 0
+	end
+end
+
+function ns.UpdateReminders()
+	local db = ns.db
+	if not (db and ns.active) then
+		return
+	end
+	if ns.unlocked and not InCombatLockdown() then
+		reminder.text:SetText("Reminders (drag me)")
+		reminder:Show()
+		return
+	end
+	if not db.reminders or InCombatLockdown() or UnitIsDeadOrGhost("player") or AurasHidden() then
+		reminder:Hide()
+		return
+	end
+	local lines = {}
+	if AnyKnown(SHIELDS) and PlayerHasAny(ns.TRACKER.shield.ids) == false then
+		lines[#lines + 1] = "|cffff6060Lightning Shield missing|r"
+	end
+	if AnyKnown(IMBUES) then
+		local slots = { { Enum.WeaponSlot and Enum.WeaponSlot.MainHand or 0, "Main hand" } }
+		if OffhandIsWeapon() then
+			slots[2] = { Enum.WeaponSlot and Enum.WeaponSlot.OffHand or 1, "Off hand" }
+		end
+		for _, s in ipairs(slots) do
+			local has, left = Imbue(s[1])
+			if has == false then
+				lines[#lines + 1] = "|cffff6060" .. s[2] .. ": weapon imbue missing|r"
+			elseif has and left > 0 and left < db.imbueWarn * 60 then
+				lines[#lines + 1] = ("|cffffd100%s: imbue %s left|r"):format(s[2], FormatTime(left))
+			end
+		end
+	end
+	if ns.previewing and #lines == 0 then
+		lines[1] = "|cffff6060Lightning Shield missing|r (preview)"
+	end
+	if #lines > 0 then
+		reminder.text:SetText(table.concat(lines, "\n"))
+		reminder:Show()
+	else
+		reminder:Hide()
+	end
+end
+
+function ns.PlaceReminder()
+	local p = ns.db.remindPoint
+	reminder:ClearAllPoints()
+	reminder:SetPoint(p[1], p[2] or "UIParent", p[3], p[4], p[5])
+end
+
+--------------------------------------------------
+-- EVENTS
+--------------------------------------------------
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", function(self, event, unit, ...)
+	if event == "PLAYER_LOGIN" then
+		self:RegisterEvent("PLAYER_TARGET_CHANGED")
+		self:RegisterEvent("UNIT_FLAGS")
+		self:RegisterUnitEvent("UNIT_AURA", "player", "target")
+		self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
+		self:RegisterEvent("PLAYER_REGEN_DISABLED")
+		self:RegisterEvent("PLAYER_REGEN_ENABLED")
+		self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+		self:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+		self:RegisterUnitEvent("UNIT_HEALTH", "target")
+		self:RegisterEvent("SPELLS_CHANGED")
+		C_Timer.NewTicker(2, function()
+			ns.Run("reminders", ns.UpdateReminders)
+			ns.Run("farseer", SyncFarseer)
+		end)
+		return
+	end
+	if not ns.active then
+		return
+	end
+	if event == "PLAYER_TARGET_CHANGED" or (event == "UNIT_FLAGS" and unit == "target") then
+		ns.QuietPops()
+		ns.UpdateTargetIcons()
+	elseif event == "UNIT_AURA" and unit == "target" then
+		ns.RefreshContainers("target")
+	elseif event == "UNIT_HEALTH" then
+		-- target died: its debuffs fall off, but that is no "gone" alert
+		if ns.Get(UnitIsDead, "target") == true then
+			ns.QuietPops()
+			ns.UpdateTargetIcons()
+		end
+	elseif event == "SPELLS_CHANGED" then
+		if ns.trackKnown and ns.TrackerKnownKey() ~= ns.trackKnown then
+			ns.Rebuild()
+		end
+	elseif event == "SPELL_UPDATE_COOLDOWN" then
+		ns.Run("farseer", SyncFarseer)
+	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+		-- second trigger for the Farseer cooldown (the spell ID may be secret in combat)
+		local _, spellID = ... -- after unit: castGUID, spellID
+		if not ns.Secret(spellID) and spellID == ns.TRACKER.farseer.ids[1] then
+			farseer.start, farseer.duration = GetTime(), FarseerBaseCooldown()
+		end
+	else
+		ns.Run("reminders", ns.UpdateReminders)
+	end
+end)
+
+-- /swatch auras: your buffs and your target's debuffs with spell IDs (out of combat)
+function ns.DumpAuras()
+	if InCombatLockdown() then
+		ns.Print("out of combat only.")
+		return
+	end
+	for _, q in ipairs({ { "player", "HELPFUL" }, { "target", "HARMFUL|PLAYER" } }) do
+		if UnitExists(q[1]) then
+			ns.Print(q[1] .. " (" .. q[2] .. "):")
+			for i = 1, 40 do
+				local a = ns.Get(C_UnitAuras.GetAuraDataByIndex, q[1], i, q[2])
+				if type(a) ~= "table" then
+					break
+				end
+				ns.Print(
+					("  %s  id=%s  stacks=%s"):format(tostring(a.name), tostring(a.spellId), tostring(a.applications))
+				)
+			end
+		end
+	end
+end
