@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- New tracker icons for Flurry (with its charges) and Improved Stormstrike. They show only if you have
+  the talent, and only while an enemy is selected, like Flame Shock and Stormstrike.
+- Tracker icons and the "shield missing" reminder now hide while you are dead or a ghost, on a flight
+  path or flying.
+- Removed the red flash that was meant to mark a tracker icon falling off. The game does not let addons
+  see that, so it never worked.
+- Fixed an error that BugSack reported on every login and /reload.
+
 ## 1.0.1
 
 - Errors now show up in BugSack with the full error text, so bug reports are easier to act on.

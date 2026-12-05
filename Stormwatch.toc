@@ -20,3 +20,4 @@ Native.lua
 Tracker.lua
 Options.lua
 Minimap.lua
+Probe.lua

@@ -180,15 +180,21 @@ end
 -- the game showing our "5 stacks" bar (OnShow), and Lightning Bolt turning
 -- free and instant (polled in combat, only when the game lets us read it).
 local lastAlert = 0
-local function PlayAlert(force)
+local function PlayAlert(force, source)
 	local db = ns.db
 	local now = GetTime()
+	ns.Count("alertCalls_" .. (source or "other"))
 	if not force and (now - lastAlert < 2 or now < (ns.soundQuietUntil or 0)) then
 		return
 	end
 	lastAlert = now
 	if db and db.sound and db.soundKit then
-		pcall(PlaySound, db.soundKit, "Master")
+		local ok, willPlay = pcall(PlaySound, db.soundKit, "Master")
+		local played = ok and willPlay ~= false
+		ns.Count(played and "alertPlayed" or "alertPlayFailed")
+		if played and InCombatLockdown() then
+			ns.Count("alertPlayedInCombat")
+		end
 	end
 end
 
@@ -256,9 +262,11 @@ keeper:SetScript("OnUpdate", function(self, elapsed)
 end)
 
 -- A plain child frame whose OnShow runs when the game shows the bar above it.
--- Optional: if the client blocks it, only the extra trigger is lost.
+-- In game (build 71139) SetScript here is blocked ("blocked by secret
+-- aspects", counter onShownFailed), so in practice the poll below plays the
+-- sound. Kept because it is harmless and the counters show if that changes.
 local function OnShownChild(bar, fn)
-	pcall(function()
+	local ok, err = pcall(function()
 		local c = CreateFrame("Frame", nil, bar)
 		c:SetScript("OnHide", function(self)
 			self.parentHid = not UIParent:IsShown()
@@ -266,9 +274,14 @@ local function OnShownChild(bar, fn)
 		c:SetScript("OnShow", function(self)
 			local real = not self.parentHid
 			self.parentHid = nil
+			ns.Count(real and "onShowReal" or "onShowAltZ")
 			fn(real)
 		end)
 	end)
+	ns.Count(ok and "onShownAttached" or "onShownFailed")
+	if not ok then
+		ns.ProbeNote("onShownError", tostring(err))
+	end
 end
 
 local wasMax = false
@@ -290,7 +303,7 @@ poll:SetScript("OnUpdate", function(self, elapsed)
 		return
 	end
 	if atMax and not wasMax then
-		PlayAlert()
+		PlayAlert(false, "poll")
 	end
 	wasMax = atMax
 end)
@@ -380,7 +393,7 @@ function ns.BuildOverlay()
 			-- 5-stack sound; Alt+Z (UIParent hidden and shown) is not a real 5th stack
 			OnShownChild(b, function(real)
 				if real then
-					PlayAlert()
+					PlayAlert(false, "onShow")
 				end
 			end)
 		end)

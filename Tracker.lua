@@ -33,6 +33,26 @@ ns.TRACKERS = {
 		ids = { 324, 325, 905, 945, 8134, 10431, 10432, 25469, 25472, 408510, 52127 },
 	},
 	{ key = "farseer", opt = "trackFarseer", unit = "player", filter = "HELPFUL", cooldown = true, ids = { 425336 } },
+	-- talent procs: shown only with the talent (buff IDs seen in game, build 71139)
+	{
+		key = "flurry",
+		opt = "trackFlurry",
+		unit = "player",
+		filter = "HELPFUL",
+		count = true,
+		needTarget = true, -- like the target icons: only with an enemy selected
+		talent = { 16256, 16281, 16282, 16283, 16284 }, -- ranks 1-5
+		ids = { 16257, 16277, 16278, 16279, 16280 },
+	},
+	{
+		key = "impStormstrike",
+		opt = "trackImpStormstrike",
+		unit = "player",
+		filter = "HELPFUL",
+		needTarget = true,
+		talent = { 1223031 },
+		ids = { 1238931 },
+	},
 }
 
 -- by key, so the order of the list above can change freely
@@ -91,6 +111,33 @@ local function AnyKnown(list)
 		end
 	end
 	return false
+end
+
+-- Talents only answer C_SpellBook.IsSpellKnown (not the name lookup), one ID
+-- per rank. Can't tell (no API, error, secret) counts as known: better an
+-- extra icon than a missing one. Only a readable "no" for every rank hides it.
+local function TalentKnown(ranks)
+	local isKnown = C_SpellBook and C_SpellBook.IsSpellKnown
+	for _, id in ipairs(ranks) do
+		if Known(id) then
+			return true
+		end
+		if not isKnown then
+			return true
+		end
+		local ok, v = pcall(isKnown, id)
+		if not ok or ns.Secret(v) or v == nil or v == true then
+			return true
+		end
+	end
+	return false
+end
+
+local function Available(def)
+	if def.talent then
+		return TalentKnown(def.talent)
+	end
+	return AnyKnown(def.ids)
 end
 
 local function FormatTime(s)
@@ -228,36 +275,6 @@ local function ExpiringPulse(target)
 	return g
 end
 
--- "Gone": our placeholder pops (grows, flashes red) when the game hides the icon
-local function GonePop(ph)
-	local g = ph:CreateAnimationGroup()
-	local up = g:CreateAnimation("Scale")
-	up:SetScaleFrom(1, 1)
-	up:SetScaleTo(1.4, 1.4)
-	up:SetDuration(0.15)
-	up:SetOrder(1)
-	local down = g:CreateAnimation("Scale")
-	down:SetScaleFrom(1.4, 1.4)
-	down:SetScaleTo(1, 1)
-	down:SetDuration(0.25)
-	down:SetOrder(2)
-	ph.flash = ph:CreateTexture(nil, "OVERLAY")
-	ph.flash:SetAllPoints()
-	ph.flash:SetColorTexture(1, 0.1, 0.1, 0)
-	local fl = g:CreateAnimation("Alpha")
-	fl:SetTarget(ph.flash)
-	fl:SetFromAlpha(0.7)
-	fl:SetToAlpha(0)
-	fl:SetDuration(0.4)
-	fl:SetOrder(1)
-	return g
-end
-
-local quietUntil = 0 -- target swaps hide icons too: no pop for those
-function ns.QuietPops(seconds)
-	quietUntil = GetTime() + (seconds or 0.4)
-end
-
 --------------------------------------------------
 -- COLORED BORDERS (game-driven, so they work in combat)
 --------------------------------------------------
@@ -383,29 +400,6 @@ local function BuildIcon(holder, def)
 			end
 			if db.expireAlert then
 				ns.Run("pandemic pulse " .. def.key, f.AddPandemicActiveAnimation, f, ExpiringPulse(body))
-				local watch = CreateFrame("Frame", nil, f)
-				watch:SetScript("OnHide", function()
-					if GetTime() > quietUntil and holder.pop and holder:GetAlpha() > 0 then
-						holder.pop:Stop()
-						holder.pop:Play()
-					end
-				end)
-			end
-			if def.cooldown then
-				-- the buff appearing means it was just cast: start our cooldown.
-				-- OnShow also fires on a rebuild, /reload or Alt+Z with the buff
-				-- already up: only start when no cooldown is running yet.
-				local trig = CreateFrame("Frame", nil, f)
-				trig:SetScript("OnHide", function(self)
-					self.parentHid = not UIParent:IsShown()
-				end)
-				trig:SetScript("OnShow", function(self)
-					local fresh = not self.parentHid
-					self.parentHid = nil
-					if fresh and farseer.start + farseer.duration <= GetTime() then
-						farseer.start, farseer.duration = GetTime(), FarseerBaseCooldown()
-					end
-				end)
 			end
 		end),
 	})
@@ -418,7 +412,6 @@ end
 function ns.BuildTracker()
 	local db = ns.db
 	ns.ForgetSpellCache() -- fresh answers for a build (spell data may have been missing earlier)
-	ns.QuietPops(1)
 	ns.Abandon(ns.trackHost)
 	ns.trackHost, ns.trackIcons = nil, {}
 	ns.trackKnown = ns.TrackerKnownKey()
@@ -427,13 +420,12 @@ function ns.BuildTracker()
 	local size, gap = db.iconSize, 4
 	local n = 0
 	for _, def in ipairs(ns.TRACKERS) do
-		if db[def.opt] and AnyKnown(def.ids) then
+		if db[def.opt] and Available(def) then
 			local holder = CreateFrame("Frame", nil, host)
 			holder:SetSize(size, size)
 			holder:SetPoint("LEFT", host, "LEFT", n * (size + gap), 0)
 			holder.def = def
 			holder.placeholder = Placeholder(holder, def)
-			holder.pop = GonePop(holder.placeholder)
 			local ok, res = pcall(BuildIcon, holder, def)
 			if ok then
 				holder.container = res
@@ -455,7 +447,7 @@ end
 function ns.TrackerKnownKey()
 	local parts = {}
 	for _, def in ipairs(ns.TRACKERS) do
-		if AnyKnown(def.ids) then
+		if Available(def) then
 			local ids = {}
 			for id in pairs(IdSet(def.ids)) do
 				ids[#ids + 1] = id
@@ -469,15 +461,32 @@ function ns.TrackerKnownKey()
 	return table.concat(parts, ";")
 end
 
--- Target icons only make sense on something you can attack
+-- On a flight path or flying (IsFlying may not exist in every client)
+function ns.Traveling()
+	return ns.Get(UnitOnTaxi, "player") == true or (IsFlying and ns.Get(IsFlying) == true)
+end
+
+-- The whole strip hides while you are dead, a ghost, on a flight path or
+-- flying: a red "shield missing" icon means nothing then. Unlock and the
+-- preview keep it visible so it can still be placed.
+function ns.UpdateStripAlpha()
+	if ns.trackHost then
+		local away = (UnitIsDeadOrGhost("player") or ns.Traveling()) and not ns.unlocked and not ns.previewing
+		ns.trackHost:SetAlpha(away and 0 or 1)
+	end
+end
+
+-- Target icons (and the procs marked needTarget) only make sense with
+-- something you can attack selected
 function ns.UpdateTargetIcons()
+	ns.UpdateStripAlpha()
 	local hostile = UnitExists("target")
 		and ns.Get(UnitCanAttack, "player", "target") ~= false
 		and ns.Get(UnitIsDead, "target") ~= true
 	for _, holder in ipairs(ns.trackIcons or {}) do
-		if holder.def.unit == "target" then
+		if holder.def.unit == "target" or holder.def.needTarget then
 			holder:SetAlpha((hostile or ns.unlocked or ns.previewing) and 1 or 0)
-			if holder.container then
+			if holder.def.unit == "target" and holder.container then
 				ns.Run("target refresh", holder.container.UpdateAllAuras, holder.container)
 			end
 		end
@@ -584,7 +593,7 @@ function ns.UpdateReminders()
 		reminder:Show()
 		return
 	end
-	if not db.reminders or InCombatLockdown() or UnitIsDeadOrGhost("player") or AurasHidden() then
+	if not db.reminders or InCombatLockdown() or UnitIsDeadOrGhost("player") or ns.Traveling() or AurasHidden() then
 		reminder:Hide()
 		return
 	end
@@ -635,6 +644,11 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 			return
 		end
 		self:RegisterEvent("PLAYER_TARGET_CHANGED")
+		self:RegisterEvent("PLAYER_DEAD")
+		self:RegisterEvent("PLAYER_ALIVE")
+		self:RegisterEvent("PLAYER_UNGHOST")
+		self:RegisterEvent("PLAYER_CONTROL_LOST") -- flight path starts
+		self:RegisterEvent("PLAYER_CONTROL_GAINED") -- and ends
 		self:RegisterUnitEvent("UNIT_FLAGS", "target")
 		self:RegisterEvent("WEAPON_ENCHANT_CHANGED")
 		self:RegisterUnitEvent("UNIT_AURA", "player", "target")
@@ -646,6 +660,7 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 		self:RegisterUnitEvent("UNIT_HEALTH", "target")
 		self:RegisterEvent("SPELLS_CHANGED")
 		C_Timer.NewTicker(2, function()
+			ns.Run("travel", ns.UpdateStripAlpha) -- flying has no event of its own
 			ns.Run("reminders", ns.UpdateReminders)
 			ns.Run("farseer", SyncFarseer)
 		end)
@@ -654,15 +669,24 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 	if not ns.active then
 		return
 	end
-	if event == "PLAYER_TARGET_CHANGED" or (event == "UNIT_FLAGS" and unit == "target") then
-		ns.QuietPops()
+	if event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" then
+		-- flight paths, but also stuns, fears and charms. The taxi flag can lag
+		-- the event a moment: check again shortly
+		ns.UpdateTargetIcons()
+		C_Timer.After(0.5, function()
+			ns.Run("travel", ns.UpdateStripAlpha)
+			ns.Run("reminders", ns.UpdateReminders)
+		end)
+	elseif event == "PLAYER_DEAD" or event == "PLAYER_ALIVE" or event == "PLAYER_UNGHOST" then
+		ns.UpdateTargetIcons()
+		ns.Run("reminders", ns.UpdateReminders)
+	elseif event == "PLAYER_TARGET_CHANGED" or (event == "UNIT_FLAGS" and unit == "target") then
 		ns.UpdateTargetIcons()
 	elseif event == "UNIT_AURA" and unit == "target" then
 		ns.RefreshContainers("target")
 	elseif event == "UNIT_HEALTH" then
-		-- target died: its debuffs fall off, but that is no "gone" alert
+		-- target died: its icons hide
 		if ns.Get(UnitIsDead, "target") == true then
-			ns.QuietPops()
 			ns.UpdateTargetIcons()
 		end
 	elseif event == "SPELLS_CHANGED" then

@@ -15,6 +15,11 @@ ns.CC_ID = 16246 -- Clearcasting (Elemental Focus)
 ns.BOLT_ID = 403 -- Lightning Bolt (matched by name, so every rank counts)
 ns.MAX = 5
 
+-- Diagnostics hooks; Probe.lua replaces them while "/swatch probe on" is set,
+-- so the addon works the same without that file
+function ns.Count() end
+function ns.ProbeNote() end
+
 ns.DEFAULTS = {
 	point = { "CENTER", "UIParent", "CENTER", 0, 160 },
 	width = 256,
@@ -38,6 +43,8 @@ ns.DEFAULTS = {
 	trackStormstrike = true,
 	trackShield = true,
 	trackFarseer = true,
+	trackFlurry = true,
+	trackImpStormstrike = true,
 	iconSize = 36,
 	trackPoint = { "CENTER", "UIParent", "CENTER", 0, 60 },
 	-- pre-pull reminders
@@ -222,6 +229,7 @@ function ns.Rebuild()
 		ns.AfterCombat("rebuild", function()
 			-- new frames showing at 5 stacks are not a new 5th stack: no sound
 			ns.soundQuietUntil = GetTime() + 1.5
+			ns.Count("rebuilds")
 			ns.Run("overlay", ns.BuildOverlay)
 			ns.Run("clearcasting", ns.BuildClearcasting)
 			ns.Run("tracker", ns.BuildTracker)
@@ -381,6 +389,10 @@ SlashCmdList.STORMWATCH = function(msg)
 		ns.DumpAuras()
 	elseif msg == "status" then
 		Status()
+	elseif msg == "probe" or msg == "probe on" or msg == "probe off" then
+		if ns.RunProbe then
+			ns.RunProbe(msg:match("^probe (%a+)$"))
+		end
 	elseif msg == "reset" then
 		if InCombatLockdown() then
 			ns.Print("not in combat.")

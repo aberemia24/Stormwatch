@@ -148,12 +148,18 @@ function ns.BuildOptions()
 		"Border: yellow at 2 charges, orange at 1, red when the shield is gone."
 	)
 	Check("trackFarseer", "Track Rage of the Farseer", "Buff time while active, then its cooldown.")
-	Slider("iconSize", "Tracker icon size", 24, 64, 2, "%d")
 	Check(
-		"expireAlert",
-		"Highlight icons that run out",
-		"The icon grows and pulses while it is about to expire, and pops with a red flash when it falls off."
+		"trackFlurry",
+		"Track Flurry",
+		"Shows the Flurry buff and its charges while an enemy is selected. Only with the Flurry talent."
 	)
+	Check(
+		"trackImpStormstrike",
+		"Track Improved Stormstrike",
+		"Shows the Improved Stormstrike buff while an enemy is selected. Only with the talent."
+	)
+	Slider("iconSize", "Tracker icon size", 24, 64, 2, "%d")
+	Check("expireAlert", "Highlight icons that run out", "The icon grows and pulses while it is about to expire.")
 	Header("Reminders")
 	Check(
 		"reminders",

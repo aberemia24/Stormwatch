@@ -27,6 +27,8 @@ Stormwatch makes that impossible to miss.
 | **Stack overlay** | A retail-style image above your character that fills in with every stack. |
 | **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. |
 | **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
+| **Talent procs** | Flurry (with its charges) and Improved Stormstrike, shown only if you have the talent and only while an enemy is selected. |
+| **Stays out of the way** | Tracker icons and the "shield missing" reminder hide while you are dead, on a flight path or flying. |
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
 | **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. |
 
