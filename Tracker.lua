@@ -44,18 +44,31 @@ end
 local IMBUES = { 8232, 8017, 8024, 8033 } -- Windfury, Rockbiter, Flametongue, Frostbrand (rank 1)
 local SHIELDS = { 324, 408510 } -- Lightning Shield, Water Shield (rank 1)
 
+-- Spell lookups are cached until the spellbook changes (SPELLS_CHANGED):
+-- reminders and the tracker ask the same questions on every aura change
+local knownCache, idSetCache = {}, {}
+function ns.ForgetSpellCache()
+	wipe(knownCache)
+	wipe(idSetCache)
+end
+
 -- Is a spell (any rank) known? true/false; the name lookup only answers for known spells
 local function Known(id)
-	local name = C_Spell and ns.Get(C_Spell.GetSpellName, id)
-	if not name then
-		return false
+	local cached = knownCache[id]
+	if cached ~= nil then
+		return cached
 	end
-	local info = ns.Get(C_Spell.GetSpellInfo, name)
-	return type(info) == "table"
+	local name = C_Spell and ns.Get(C_Spell.GetSpellName, id)
+	local info = name and ns.Get(C_Spell.GetSpellInfo, name)
+	knownCache[id] = type(info) == "table"
+	return knownCache[id]
 end
 
 -- The listed IDs plus the rank the player knows (Forever may use new IDs)
 local function IdSet(list)
+	if idSetCache[list] then
+		return idSetCache[list]
+	end
 	local set = {}
 	for _, id in ipairs(list) do
 		set[id] = true
@@ -67,6 +80,7 @@ local function IdSet(list)
 			set[info.spellID] = true
 		end
 	end
+	idSetCache[list] = set
 	return set
 end
 
@@ -403,6 +417,7 @@ end
 
 function ns.BuildTracker()
 	local db = ns.db
+	ns.ForgetSpellCache() -- fresh answers for a build (spell data may have been missing earlier)
 	ns.QuietPops(1)
 	ns.Abandon(ns.trackHost)
 	ns.trackHost, ns.trackIcons = nil, {}
@@ -434,14 +449,24 @@ function ns.BuildTracker()
 	ns.UpdateTargetIcons()
 end
 
--- Which trackers have a known spell: when this changes (a spell learned on
--- level up), the strip is rebuilt so the new icon appears without /reload
+-- Which trackers have a known spell, and which spell IDs each one watches:
+-- when this changes (a spell or a new rank learned on level up), the strip is
+-- rebuilt so the new icon or rank shows without /reload
 function ns.TrackerKnownKey()
-	local k = ""
+	local parts = {}
 	for _, def in ipairs(ns.TRACKERS) do
-		k = k .. (AnyKnown(def.ids) and "1" or "0")
+		if AnyKnown(def.ids) then
+			local ids = {}
+			for id in pairs(IdSet(def.ids)) do
+				ids[#ids + 1] = id
+			end
+			table.sort(ids)
+			parts[#parts + 1] = def.key .. "=" .. table.concat(ids, ",")
+		else
+			parts[#parts + 1] = def.key .. "=-"
+		end
 	end
-	return k
+	return table.concat(parts, ";")
 end
 
 -- Target icons only make sense on something you can attack
@@ -528,6 +553,27 @@ local function Imbue(slot)
 	end
 end
 
+-- The shield this shaman uses: Water Shield once talented (Restoration), else
+-- Lightning Shield; the game's (localized) name
+local function ShieldName()
+	local id = Known(SHIELDS[2]) and SHIELDS[2] or SHIELDS[1]
+	return (C_Spell and ns.Get(C_Spell.GetSpellName, id)) or (id == SHIELDS[2] and "Water Shield" or "Lightning Shield")
+end
+
+-- Many events can ask for the reminders at once (an aura change fires
+-- several): check once, 0.2 s after the first request
+local remindQueued = false
+function ns.QueueReminders()
+	if remindQueued then
+		return
+	end
+	remindQueued = true
+	C_Timer.After(0.2, function()
+		remindQueued = false
+		ns.Run("reminders", ns.UpdateReminders)
+	end)
+end
+
 function ns.UpdateReminders()
 	local db = ns.db
 	if not (db and ns.active) then
@@ -544,7 +590,7 @@ function ns.UpdateReminders()
 	end
 	local lines = {}
 	if AnyKnown(SHIELDS) and PlayerHasAny(ns.TRACKER.shield.ids) == false then
-		lines[#lines + 1] = "|cffff6060Lightning Shield missing|r"
+		lines[#lines + 1] = "|cffff6060" .. ShieldName() .. " missing|r"
 	end
 	if AnyKnown(IMBUES) then
 		local slots = { { Enum.WeaponSlot and Enum.WeaponSlot.MainHand or 0, "Main hand" } }
@@ -561,7 +607,7 @@ function ns.UpdateReminders()
 		end
 	end
 	if ns.previewing and #lines == 0 then
-		lines[1] = "|cffff6060Lightning Shield missing|r (preview)"
+		lines[1] = "|cffff6060" .. ShieldName() .. " missing|r (preview)"
 	end
 	if #lines > 0 then
 		reminder.text:SetText(table.concat(lines, "\n"))
@@ -584,8 +630,13 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:SetScript("OnEvent", function(self, event, unit, ...)
 	if event == "PLAYER_LOGIN" then
+		self:UnregisterEvent("PLAYER_LOGIN")
+		if not ns.IsShaman() then
+			return
+		end
 		self:RegisterEvent("PLAYER_TARGET_CHANGED")
-		self:RegisterEvent("UNIT_FLAGS")
+		self:RegisterUnitEvent("UNIT_FLAGS", "target")
+		self:RegisterEvent("WEAPON_ENCHANT_CHANGED")
 		self:RegisterUnitEvent("UNIT_AURA", "player", "target")
 		self:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 		self:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -615,6 +666,8 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 			ns.UpdateTargetIcons()
 		end
 	elseif event == "SPELLS_CHANGED" then
+		ns.ForgetSpellCache()
+		ns.QueueReminders()
 		if ns.trackKnown and ns.TrackerKnownKey() ~= ns.trackKnown then
 			ns.Rebuild()
 		end
@@ -626,8 +679,15 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 		if not ns.Secret(spellID) and spellID == ns.TRACKER.farseer.ids[1] then
 			farseer.start, farseer.duration = GetTime(), FarseerBaseCooldown()
 		end
-	else
+	elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+		if event == "PLAYER_REGEN_ENABLED" then
+			ns.ForgetSpellCache()
+		end
+		-- right away: hide the reminders the moment combat starts
 		ns.Run("reminders", ns.UpdateReminders)
+	elseif event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" or event == "WEAPON_ENCHANT_CHANGED" then
+		-- player aura (target auras are handled above) or gear change
+		ns.QueueReminders()
 	end
 end)
 

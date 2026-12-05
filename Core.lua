@@ -87,17 +87,34 @@ function ns.Get(fn, ...)
 	end
 end
 
--- Report the first error of each kind once, keep running
-local warned = {}
-function ns.Run(tag, fn, ...)
-	local ok, err = pcall(fn, ...)
-	if not ok then
-		ns.lastError = tag .. ": " .. tostring(err)
-		if not warned[tag] then
-			warned[tag] = true
-			ns.Print("|cffff6060" .. ns.lastError .. "|r")
-		end
+-- Hand an error to the game's error handler (BugGrabber/BugSack when
+-- installed), so it lands in !BugGrabber.lua with its stack. Call it from
+-- inside an xpcall message handler: the stack is still the failing one there.
+function ns.ReportError(err)
+	local handler = geterrorhandler and geterrorhandler()
+	if handler then
+		pcall(handler, err)
 	end
+end
+
+-- Report the first error of each kind once (chat line + error handler), keep running
+local warned = {}
+local currentTag
+local function OnRunError(err)
+	local tag = currentTag or "?"
+	ns.lastError = tag .. ": " .. tostring(err)
+	if not warned[tag] then
+		warned[tag] = true
+		ns.Print("|cffff6060" .. ns.lastError .. "|r")
+		ns.ReportError(err)
+	end
+	return err
+end
+function ns.Run(tag, fn, ...)
+	local prev = currentTag
+	currentTag = tag
+	local ok = xpcall(fn, OnRunError, ...)
+	currentTag = prev
 	return ok
 end
 
@@ -121,12 +138,17 @@ end
 -- Forever may give Maelstrom Weapon a spell ID we don't know. Out of combat
 -- aura data is readable, so find the buff by name, remember its ID and
 -- rebuild: from then on the game drives our frames for that ID too.
+-- (localized names are looked up once per ID, not on every aura change)
 local MW_NAMES = { ["maelstrom weapon"] = true }
+local namedIds = {}
 local function MaelstromNames()
 	for id in pairs(ns.MW_IDS) do
-		local n = C_Spell and ns.Get(C_Spell.GetSpellName, id)
-		if type(n) == "string" then
-			MW_NAMES[n:lower()] = true
+		if not namedIds[id] then
+			local n = C_Spell and ns.Get(C_Spell.GetSpellName, id)
+			if type(n) == "string" then
+				MW_NAMES[n:lower()] = true
+				namedIds[id] = true
+			end
 		end
 	end
 	return MW_NAMES
@@ -190,7 +212,7 @@ end
 -- dragging a slider builds once when it settles instead of on every step.
 local rebuildQueued = false
 function ns.Rebuild()
-	if rebuildQueued then
+	if rebuildQueued or not ns.active then
 		return
 	end
 	rebuildQueued = true
@@ -198,6 +220,8 @@ function ns.Rebuild()
 		rebuildQueued = false
 		-- each step on its own, so one failure does not skip the others
 		ns.AfterCombat("rebuild", function()
+			-- new frames showing at 5 stacks are not a new 5th stack: no sound
+			ns.soundQuietUntil = GetTime() + 1.5
 			ns.Run("overlay", ns.BuildOverlay)
 			ns.Run("clearcasting", ns.BuildClearcasting)
 			ns.Run("tracker", ns.BuildTracker)
@@ -255,12 +279,13 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		end
 		self:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
-		ns.Run("options", ns.BuildOptions)
-		ns.Run("minimap", ns.BuildMinimap)
+		-- other classes get nothing: no options, minimap button, events or timers
 		if not ns.IsShaman() then
 			return
 		end
 		ns.active = true
+		ns.Run("options", ns.BuildOptions)
+		ns.Run("minimap", ns.BuildMinimap)
 		for e in pairs(BAR_EVENTS) do
 			self:RegisterEvent(e)
 		end
@@ -380,5 +405,9 @@ SlashCmdList.STORMWATCH = function(msg)
 end
 
 function Stormwatch_OnAddonCompartmentClick()
+	if not ns.active then
+		ns.Print("only runs on shamans.")
+		return
+	end
 	ns.OpenOptions()
 end

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+- Errors now show up in BugSack with the full error text, so bug reports are easier to act on.
+- Less work outside combat. The reminder check used to run on every flag change of every unit around
+  you; now it runs only for you and your target, and spell lookups are remembered until your spellbook changes.
+- The reminder says "Water Shield missing" for Restoration shamans, in your client's language.
+- Learning a new rank of a tracked spell updates the tracker icons without a /reload.
+- Changing a setting while you have 5 stacks no longer plays the 5-stack sound.
+- Opacity, sound and reminder settings apply right away instead of rebuilding every frame.
+- ElvUI: action buttons that hold something other than a spell slot are read correctly.
+- On other classes Stormwatch now stays fully off: no settings page, minimap button or timers.
+
 ## 1.0.0
 
 First public release.

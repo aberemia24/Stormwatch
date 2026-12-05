@@ -16,7 +16,11 @@ local BAR_PREFIXES = {
 }
 
 local function ButtonAction(btn)
-	local a = btn._state_action or btn.action
+	-- LibActionButton (ElvUI): _state_action is an action slot only for type "action"
+	local a = btn.action
+	if btn._state_type == nil or btn._state_type == "action" then
+		a = btn._state_action or a
+	end
 	if (type(a) ~= "number" or ns.Secret(a)) and btn.GetAttribute then
 		a = ns.Get(btn.GetAttribute, btn, "action")
 	end

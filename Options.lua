@@ -41,7 +41,16 @@ function ns.BuildOptions()
 		Settings.CreateCheckbox(category, s, tip)
 	end
 
-	local function Slider(key, name, lo, hi, step, fmt, tip)
+	-- settings that need no new frames: apply them without a rebuild
+	local function Visibility()
+		ns.UpdateVisibility()
+	end
+	local function Reminders()
+		ns.QueueReminders()
+	end
+	local function Nothing() end
+
+	local function Slider(key, name, lo, hi, step, fmt, tip, onChange)
 		local s = Settings.RegisterAddOnSetting(
 			category,
 			"Stormwatch_" .. key,
@@ -51,7 +60,7 @@ function ns.BuildOptions()
 			name,
 			ns.DEFAULTS[key]
 		)
-		s:SetValueChangedCallback(OnChange)
+		s:SetValueChangedCallback(onChange or OnChange)
 		local o = Settings.CreateSliderOptions(lo, hi, step)
 		o:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v)
 			return fmt:format(v)
@@ -59,7 +68,7 @@ function ns.BuildOptions()
 		Settings.CreateSlider(category, s, o, tip)
 	end
 
-	local function Dropdown(key, name, choices, tip)
+	local function Dropdown(key, name, choices, tip, onChange)
 		local s = Settings.RegisterAddOnSetting(
 			category,
 			"Stormwatch_" .. key,
@@ -69,7 +78,7 @@ function ns.BuildOptions()
 			name,
 			ns.DEFAULTS[key]
 		)
-		s:SetValueChangedCallback(OnChange)
+		s:SetValueChangedCallback(onChange or OnChange)
 		local function Options()
 			local c = Settings.CreateControlTextContainer()
 			for _, ch in ipairs(choices) do
@@ -108,13 +117,13 @@ function ns.BuildOptions()
 	Check("durationBar", "Show the buff's time left", "A thin bar under the overlay.")
 	Check("hideOOC", "Only show in combat")
 	Slider("scale", "Overlay size", 0.5, 2, 0.05, "%.2f")
-	Slider("alpha", "Overlay opacity", 0.2, 1, 0.05, "%.2f")
-	Check("sound", "Sound at 5 stacks")
+	Slider("alpha", "Overlay opacity", 0.2, 1, 0.05, "%.2f", nil, Visibility)
+	Check("sound", "Sound at 5 stacks", nil, Nothing)
 	local sounds = {}
 	for _, snd in ipairs(ns.SOUNDS) do
 		sounds[#sounds + 1] = { snd.id, snd.name }
 	end
-	Dropdown("soundKit", "Sound", sounds)
+	Dropdown("soundKit", "Sound", sounds, nil, Nothing)
 	Check(
 		"cc",
 		"Clearcasting alert",
@@ -146,8 +155,13 @@ function ns.BuildOptions()
 		"The icon grows and pulses while it is about to expire, and pops with a red flash when it falls off."
 	)
 	Header("Reminders")
-	Check("reminders", "Pre-pull reminders", "Out of combat: missing shield, missing or expiring weapon imbue.")
-	Slider("imbueWarn", "Warn when the imbue has less than", 1, 15, 1, "%d min")
+	Check(
+		"reminders",
+		"Pre-pull reminders",
+		"Out of combat: missing shield, missing or expiring weapon imbue.",
+		Reminders
+	)
+	Slider("imbueWarn", "Warn when the imbue has less than", 1, 15, 1, "%d min", nil, Reminders)
 
 	Settings.RegisterAddOnCategory(category)
 end

@@ -77,9 +77,17 @@ end
 -- initializeFrame runs inside the game's securecallfunction, which swallows
 -- errors; keep them so /swatch status can show which slot failed
 ns.initErrors = {}
+local initReported = {}
 function ns.SafeInit(key, init)
+	local function OnError(err)
+		if not initReported[key] then
+			initReported[key] = true
+			ns.ReportError(err)
+		end
+		return err
+	end
 	return function(f)
-		local ok, err = pcall(init, f)
+		local ok, err = xpcall(init, OnError, f)
 		if ok then
 			ns.initErrors[key] = nil
 		else
@@ -175,7 +183,7 @@ local lastAlert = 0
 local function PlayAlert(force)
 	local db = ns.db
 	local now = GetTime()
-	if not force and now - lastAlert < 2 then
+	if not force and (now - lastAlert < 2 or now < (ns.soundQuietUntil or 0)) then
 		return
 	end
 	lastAlert = now
@@ -192,11 +200,15 @@ local function BoltAtMax()
 	if not (name and C_Spell) then
 		return nil
 	end
-	local isOv = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
-	if isOv and ns.Get(isOv, ns.BOLT_ID) == true then
-		return true
-	end
 	local info = ns.Get(C_Spell.GetSpellInfo, name)
+	-- the rank you hold (by name), not rank 1: Forever has spell ranks
+	local isOv = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
+	if isOv then
+		local id = type(info) == "table" and not ns.Secret(info.spellID) and info.spellID or ns.BOLT_ID
+		if ns.Get(isOv, id) == true then
+			return true
+		end
+	end
 	if type(info) ~= "table" or ns.Secret(info.castTime) or type(info.castTime) ~= "number" then
 		return nil
 	end
@@ -268,7 +280,8 @@ poll:SetScript("OnUpdate", function(self, elapsed)
 		return
 	end
 	self.t = 0
-	if not (ns.active and InCombatLockdown()) then
+	-- the poll only feeds the sound: skip it when the sound is off
+	if not (ns.active and InCombatLockdown() and ns.db and ns.db.sound) then
 		wasMax = false
 		return
 	end
