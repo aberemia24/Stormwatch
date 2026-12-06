@@ -1,263 +1,463 @@
--- Settings panel (Esc > Options > AddOns > Stormwatch)
+-- What can be set: every setting, the pages of the settings window (Window.lua)
+-- and the one button left in the game's own menu (Esc > Options > AddOns).
 local _, ns = ...
 
-local category
+-- Saved, but not settings: kept when the settings are replaced (ns.ReplaceSettings)
+-- and never shared with other players
+ns.PRIVATE = {
+	minimap = true, -- LibDBIcon's table
+	learnedIds = true, -- Maelstrom Weapon IDs learned on this client
+	farseerCD = true, -- cooldown seen on this character
+	probe = true,
+	probeOn = true,
+	windowPoint = true, -- where the settings window was left
+	-- names kept for the first-time setup and for undoing an import
+	setupPending = true,
+	importUndo = true,
+}
 
-function ns.BuildOptions()
-	if not (Settings and Settings.RegisterVerticalLayoutCategory) then
+--------------------------------------------------
+-- SETTINGS
+--------------------------------------------------
+-- key -> { label, tip, note, kind, apply, check, ... }
+--   tip    tooltip; note = the small line under the label
+--   kind   "toggle", "slider" (lo, hi, step, fmt), "choice" (choices), "color",
+--          or "point" / "points" (positions, set by moving frames)
+--   apply  runs with the new value after it is saved
+--   check  returns the value to save (numbers are clamped), or nil for a bad one
+ns.SETTINGS = {}
+
+-- { value, text } pairs of a "choice"; a function when the list can grow
+function ns.Choices(s)
+	return type(s.choices) == "function" and s.choices() or s.choices
+end
+
+local function Finite(v)
+	return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+local ANCHORS = {}
+for _, a in ipairs({
+	"TOPLEFT",
+	"TOP",
+	"TOPRIGHT",
+	"LEFT",
+	"CENTER",
+	"RIGHT",
+	"BOTTOMLEFT",
+	"BOTTOM",
+	"BOTTOMRIGHT",
+}) do
+	ANCHORS[a] = true
+end
+
+local function CheckPoint(v)
+	if type(v) == "table" and ANCHORS[v[1]] and ANCHORS[v[3]] and Finite(v[4]) and Finite(v[5]) then
+		return { v[1], "UIParent", v[3], v[4], v[5] }
+	end
+end
+
+local CHECK = {
+	toggle = function(_, v)
+		if type(v) == "boolean" then
+			return v
+		end
+	end,
+	slider = function(s, v)
+		if Finite(v) then
+			return math.max(s.lo, math.min(s.hi, v))
+		end
+	end,
+	choice = function(s, v)
+		for _, ch in ipairs(ns.Choices(s)) do
+			if ch[1] == v then
+				return v
+			end
+		end
+	end,
+	color = function(_, v)
+		if type(v) == "string" and #v == 8 and not v:find("%X") then
+			return v
+		end
+	end,
+	point = function(_, v)
+		return CheckPoint(v)
+	end,
+	points = function(_, v)
+		if type(v) ~= "table" then
+			return nil
+		end
+		local out = {}
+		for key in pairs(ns.TRACKER) do
+			out[key] = CheckPoint(v[key])
+		end
+		return out
+	end,
+}
+
+local function Add(key, kind, s)
+	s.kind = kind
+	s.check = s.check or function(v)
+		return CHECK[kind](s, v)
+	end
+	ns.SETTINGS[key] = s
+end
+
+-- What a change does. Settings that need new frames rebuild them (after combat)
+local function Rebuild()
+	ns.Rebuild()
+end
+local function Visibility()
+	ns.UpdateVisibility()
+end
+local function Reminders()
+	ns.QueueReminders()
+end
+local function Sample()
+	ns.SampleReminder() -- every text setting shows a sample for a few seconds
+end
+-- picking a sound plays it once, so the choice can be heard
+local function Hear(value)
+	if not InCombatLockdown() then
+		ns.PlaySoundEntry(value)
+	end
+end
+
+local function Toggle(key, label, tip, apply, note)
+	Add(key, "toggle", { label = label, tip = tip, apply = apply, note = note })
+end
+local function Slider(key, label, range, fmt, apply, tip)
+	Add(key, "slider", {
+		label = label,
+		tip = tip,
+		lo = range[1],
+		hi = range[2],
+		step = range[3],
+		fmt = fmt,
+		apply = apply,
+	})
+end
+local function Choice(key, label, choices, apply, tip, check)
+	Add(key, "choice", { label = label, tip = tip, choices = choices, apply = apply, check = check })
+end
+
+local function KeyNames(list)
+	local out = {}
+	for i, e in ipairs(list) do
+		out[i] = { e.key, e.name }
+	end
+	return out
+end
+local sounds = KeyNames(ns.SOUNDS)
+
+-- Maelstrom Weapon
+Toggle(
+	"overlay",
+	"Stack overlay",
+	"The image that fills in with every Maelstrom Weapon stack, with its number and time bar. The Lightning Bolt glow and the sound have their own switches.",
+	Rebuild
+)
+Slider("showFrom", "Show from", { 1, 5, 1 }, "%d stacks", Rebuild, "The overlay stays hidden below this many stacks.")
+Toggle("pulse", "Pulse at 5 stacks", nil, Rebuild)
+Toggle("showCount", "Stack number", nil, Rebuild)
+Toggle("durationBar", "Time left bar", "A thin bar under the overlay with the buff's time left.", Rebuild)
+Slider("scale", "Size", { 0.5, 2, 0.05 }, "%.2f", Rebuild)
+Slider("alpha", "Opacity", { 0.2, 1, 0.05 }, "%.2f", Visibility)
+Toggle("hideOOC", "Only show in combat", nil, Rebuild, "Overlay and Clearcasting")
+Toggle(
+	"glow",
+	"Glow Lightning Bolt",
+	"Glows every Lightning Bolt button at 5 stacks.",
+	Rebuild,
+	"Blizzard bars, ElvUI, Bartender4, Dominos"
+)
+Choice("glowStyle", "Glow style", {
+	{ "proc", "Blizzard proc animation" },
+	{ "ring", "Classic ring" },
+}, Rebuild, "Also used for Stormstrike.")
+Toggle("sound", "Play a sound", "Plays when you reach 5 stacks.")
+Choice("alertSound", "Sound", sounds, Hear, "Plays when you reach 5 stacks.")
+
+-- Stormstrike
+Toggle(
+	"ssAlert",
+	"Glow when ready",
+	"Glows every Stormstrike button. Uses the glow style from the Maelstrom page.",
+	Rebuild,
+	"In combat, while it is off cooldown"
+)
+Toggle("ssSound", "Play a sound", "Plays in combat when Stormstrike comes off cooldown.")
+Choice("ssSoundName", "Sound", sounds, Hear)
+
+-- Tracker icons
+Toggle("tracker", "Show tracker icons", "The icon bar and the icons you moved off it.", Rebuild)
+Choice("trackLayout", "Layout", {
+	{ "horizontal", "One row" },
+	{ "vertical", "One column" },
+	{ "separate", "Every icon on its own" },
+}, Rebuild, "On its own, an icon is dragged separately while the frames are unlocked.")
+Slider("iconSize", "Icon size", { 24, 64, 2 }, "%d", Rebuild)
+Toggle("expireAlert", "Highlight icons that run out", "The icon grows and pulses while it is about to expire.", Rebuild)
+local function Icon(opt, key, label, what, tip)
+	Toggle(opt, label, tip, Rebuild)
+	Toggle(
+		"trackFree_" .. key,
+		"Move " .. what .. " separately",
+		'Takes the icon off the bar so you can drag it on its own while the frames are unlocked. Always on with the layout "Every icon on its own".',
+		Rebuild
+	)
+end
+Icon(
+	"trackFlameShock",
+	"flameShock",
+	"Flame Shock",
+	"Flame Shock",
+	"Border: yellow at half its time left, orange at a quarter, red when it is not on the target."
+)
+Icon(
+	"trackStormstrike",
+	"stormstrike",
+	"Stormstrike debuff",
+	"the Stormstrike debuff",
+	"+20% on your next Lightning Bolt or Earth Shock: cast the 5-stack Bolt inside it."
+)
+Icon(
+	"trackShield",
+	"shield",
+	"Lightning / Water Shield",
+	"the shield",
+	"Border: yellow at 2 charges, orange at 1, red when the shield is gone."
+)
+Icon(
+	"trackFarseer",
+	"farseer",
+	"Rage of the Farseer",
+	"Rage of the Farseer",
+	"Buff time while active, then its cooldown."
+)
+Icon(
+	"trackFlurry",
+	"flurry",
+	"Flurry",
+	"Flurry",
+	"Shows the Flurry buff and its charges while an enemy is selected. Only with the Flurry talent."
+)
+Icon(
+	"trackImpStormstrike",
+	"impStormstrike",
+	"Improved Stormstrike",
+	"Improved Stormstrike",
+	"Shows the Improved Stormstrike buff while an enemy is selected. Only with the talent."
+)
+
+-- Clearcasting
+Toggle(
+	"cc",
+	"Clearcasting alert",
+	"Elemental Focus: best spent on Fire Nova.",
+	Rebuild,
+	"Your next damage spell costs no mana"
+)
+Slider("ccScale", "Size", { 0.5, 2, 0.05 }, "%.2f", Rebuild)
+
+-- Reminders
+Toggle(
+	"reminders",
+	"Pre-pull reminders",
+	nil,
+	Reminders,
+	"Out of combat: missing shield, missing or expiring weapon imbue"
+)
+Slider("imbueWarn", "Warn when the imbue has less than", { 1, 15, 1 }, "%d min", Reminders)
+Slider("remindSize", "Text size", { 12, 64, 1 }, "%d", Sample)
+Choice(
+	"remindFont",
+	"Font",
+	ns.FontChoices,
+	Sample,
+	"Fonts from ElvUI and other addons that share theirs are listed too.",
+	function(v)
+		-- a shared font can be missing for now (its addon is off): the choice is kept
+		if type(v) == "string" and v:find("^lsm:.") then
+			return v
+		end
+		return CHECK.choice({ choices = KeyNames(ns.FONTS) }, v)
+	end
+)
+Choice("remindOutline", "Outline", {
+	{ "NONE", "None" },
+	{ "OUTLINE", "Thin" },
+	{ "THICKOUTLINE", "Thick" },
+}, Sample)
+Add("remindColor", "color", {
+	label = "Color: missing",
+	tip = "A shield or weapon imbue is missing.",
+	apply = Sample,
+})
+Add("remindWarnColor", "color", {
+	label = "Color: running out",
+	tip = "A weapon imbue is about to run out.",
+	apply = Sample,
+})
+Choice("remindEffect", "Effect", KeyNames(ns.REMIND_EFFECTS), Sample)
+Slider("remindSpeed", "Effect speed", { 0.25, 2, 0.25 }, "%.2f per second", Sample)
+
+-- General
+Toggle("minimapIcon", "Minimap button", "Left click: settings. Right click: move frames.", function()
+	ns.UpdateMinimap()
+end)
+
+-- Without a row: positions, and values no control ever changed
+ns.NO_ROW = {}
+local function Hidden(key, kind, s)
+	s.apply = Rebuild
+	Add(key, kind, s)
+	ns.NO_ROW[key] = true
+end
+Hidden("point", "point", { label = "Overlay position" })
+Hidden("ccPoint", "point", { label = "Clearcasting position" })
+Hidden("trackPoint", "point", { label = "Tracker bar position" })
+Hidden("trackPoints", "points", { label = "Separate icon positions" })
+Hidden("remindPoint", "point", { label = "Reminder position" })
+Hidden("width", "slider", { label = "Overlay width", lo = 32, hi = 1024, step = 1, fmt = "%d" })
+Hidden("height", "slider", { label = "Overlay height", lo = 16, hi = 1024, step = 1, fmt = "%d" })
+Hidden("trackBarLayout", "choice", {
+	label = "Last bar layout",
+	choices = { { "horizontal", "One row" }, { "vertical", "One column" } },
+})
+
+-- Save one setting and let it take effect
+function ns.ChangeSetting(key, value)
+	local s = ns.SETTINGS[key]
+	value = s.check(value)
+	if value == nil or value == ns.db[key] then
 		return
 	end
+	ns.db[key] = value
+	if s.apply then
+		ns.Run("setting " .. key, s.apply, value)
+	end
+	ns.Run("window", ns.RefreshWindow)
+end
+
+--------------------------------------------------
+-- PAGES
+--------------------------------------------------
+-- rows: a setting's key, { header }, or { label, button, onClick }, where
+-- noCombat disables the button in combat.
+-- The page's diamond is lit while one of onKeys is on (and mainKey, when the
+-- page has a switch above them all). No onKeys: no diamond.
+ns.PAGES = {
+	{
+		key = "maelstrom",
+		name = "Maelstrom",
+		onKeys = { "overlay", "glow", "sound" },
+		rows = {
+			"overlay",
+			"showFrom",
+			"pulse",
+			"showCount",
+			"durationBar",
+			"scale",
+			"alpha",
+			"hideOOC",
+			{ header = "At 5 stacks" },
+			"glow",
+			"glowStyle",
+			"sound",
+			"alertSound",
+		},
+	},
+	{
+		key = "stormstrike",
+		name = "Stormstrike",
+		onKeys = { "ssAlert", "ssSound" },
+		rows = { "ssAlert", "ssSound", "ssSoundName" },
+	},
+	{
+		key = "tracker",
+		name = "Tracker icons",
+		mainKey = "tracker",
+		onKeys = {},
+		rows = { "tracker", "trackLayout", "iconSize", "expireAlert", { header = "Icons" } },
+	},
+	{ key = "clearcasting", name = "Clearcasting", onKeys = { "cc" }, rows = { "cc", "ccScale" } },
+	{
+		key = "reminders",
+		name = "Reminders",
+		onKeys = { "reminders" },
+		rows = {
+			"reminders",
+			"imbueWarn",
+			{ header = "Text" },
+			"remindSize",
+			"remindFont",
+			"remindOutline",
+			"remindColor",
+			"remindWarnColor",
+			"remindEffect",
+			"remindSpeed",
+		},
+	},
+	{
+		key = "general",
+		name = "General",
+		rows = {
+			"minimapIcon",
+			{ header = "Start over" },
+			{
+				label = "Reset all settings",
+				button = "Reset",
+				noCombat = true,
+				onClick = function()
+					ns.AskReset()
+				end,
+			},
+		},
+	},
+}
+for _, page in ipairs(ns.PAGES) do
+	if page.key == "tracker" then
+		for _, def in ipairs(ns.TRACKERS) do
+			page.onKeys[#page.onKeys + 1] = def.opt
+			page.rows[#page.rows + 1] = def.opt
+			page.rows[#page.rows + 1] = "trackFree_" .. def.key
+		end
+	end
+end
+
+-- Can anything on this page show or play?
+function ns.PageLit(page)
 	local db = ns.db
-	local layout
-	category, layout = Settings.RegisterVerticalLayoutCategory("Stormwatch")
-
-	local function OnChange()
-		ns.Rebuild()
+	if page.mainKey and not db[page.mainKey] then
+		return false
 	end
-
-	local function Button(name, text, onClick, tip)
-		if layout and CreateSettingsButtonInitializer then
-			layout:AddInitializer(CreateSettingsButtonInitializer(name, text, onClick, tip, true))
+	for _, key in ipairs(page.onKeys or {}) do
+		if db[key] then
+			return true
 		end
 	end
+	return false
+end
 
-	local function Header(name)
-		if layout and CreateSettingsListSectionHeaderInitializer then
-			layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(name))
+--------------------------------------------------
+-- THE GAME'S OPTIONS MENU
+--------------------------------------------------
+function ns.BuildOptions()
+	if not (Settings and Settings.RegisterVerticalLayoutCategory and CreateSettingsButtonInitializer) then
+		return
+	end
+	local category, layout = Settings.RegisterVerticalLayoutCategory("Stormwatch")
+	layout:AddInitializer(CreateSettingsButtonInitializer("Stormwatch settings", "Open Stormwatch", function()
+		-- hiding the game's panels is not allowed in combat: our window opens on top
+		if SettingsPanel and not InCombatLockdown() then
+			SettingsPanel:Close(true) -- asks first when game settings are not applied yet
 		end
-	end
-
-	local function Check(key, name, tip, onChange)
-		local s = Settings.RegisterAddOnSetting(
-			category,
-			"Stormwatch_" .. key,
-			key,
-			db,
-			Settings.VarType.Boolean,
-			name,
-			ns.DEFAULTS[key]
-		)
-		s:SetValueChangedCallback(onChange or OnChange)
-		Settings.CreateCheckbox(category, s, tip)
-	end
-
-	-- settings that need no new frames: apply them without a rebuild
-	local function Visibility()
-		ns.UpdateVisibility()
-	end
-	local function Reminders()
-		ns.QueueReminders()
-	end
-	local function Nothing() end
-
-	local function Slider(key, name, lo, hi, step, fmt, tip, onChange)
-		local s = Settings.RegisterAddOnSetting(
-			category,
-			"Stormwatch_" .. key,
-			key,
-			db,
-			Settings.VarType.Number,
-			name,
-			ns.DEFAULTS[key]
-		)
-		s:SetValueChangedCallback(onChange or OnChange)
-		local o = Settings.CreateSliderOptions(lo, hi, step)
-		o:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v)
-			return fmt:format(v)
-		end)
-		Settings.CreateSlider(category, s, o, tip)
-	end
-
-	local function Dropdown(key, name, choices, tip, onChange)
-		local s = Settings.RegisterAddOnSetting(
-			category,
-			"Stormwatch_" .. key,
-			key,
-			db,
-			type(ns.DEFAULTS[key]) == "number" and Settings.VarType.Number or Settings.VarType.String,
-			name,
-			ns.DEFAULTS[key]
-		)
-		s:SetValueChangedCallback(onChange or OnChange)
-		local function Options()
-			local c = Settings.CreateControlTextContainer()
-			for _, ch in ipairs(type(choices) == "function" and choices() or choices) do
-				c:Add(ch[1], ch[2])
-			end
-			return c:GetData()
-		end
-		Settings.CreateDropdown(category, s, Options, tip)
-	end
-
-	local function Color(key, name, tip, onChange)
-		if not Settings.CreateColorSwatch then
-			return
-		end
-		local s = Settings.RegisterAddOnSetting(
-			category,
-			"Stormwatch_" .. key,
-			key,
-			db,
-			Settings.VarType.String,
-			name,
-			ns.DEFAULTS[key]
-		)
-		s:SetValueChangedCallback(onChange or OnChange)
-		Settings.CreateColorSwatch(category, s, tip)
-	end
-
-	Button(
-		"Move frames",
-		"Unlock / Lock",
-		function()
-			ns.SetUnlocked(not ns.unlocked)
-		end,
-		"Unlock to drag the overlay, the tracker icons (the bar and each icon you move separately), the Clearcasting alert and the reminder text. Click again to lock."
-	)
-	Button("Preview", "Test 5 s", function()
-		ns.Preview(5)
-	end, "Shows the 5-stack look, the Lightning Bolt and Stormstrike glows and plays the 5-stack sound.")
-	Check("minimapIcon", "Minimap button", "Left click: options. Right click: move frames.", function()
-		ns.UpdateMinimap()
-	end)
-
-	Header("Maelstrom Weapon")
-	Check(
-		"glow",
-		"Glow Lightning Bolt at 5 stacks",
-		"Glows every Lightning Bolt button (Blizzard bars, ElvUI, Bartender4, Dominos)."
-	)
-	Dropdown("glowStyle", "Glow style", { { "proc", "Blizzard proc animation" }, { "ring", "Classic ring" } })
-	Slider("showFrom", "Show the overlay from", 1, 5, 1, "%d stacks")
-	Check("pulse", "Pulse at 5 stacks")
-	Check("showCount", "Show the stack number")
-	Check("durationBar", "Show the buff's time left", "A thin bar under the overlay.")
-	Check("hideOOC", "Only show in combat")
-	Slider("scale", "Overlay size", 0.5, 2, 0.05, "%.2f")
-	Slider("alpha", "Overlay opacity", 0.2, 1, 0.05, "%.2f", nil, Visibility)
-	Check("sound", "Sound at 5 stacks", nil, Nothing)
-	local sounds = {}
-	for _, snd in ipairs(ns.SOUNDS) do
-		sounds[#sounds + 1] = { snd.key, snd.name }
-	end
-	-- picking a sound plays it once, so the choice can be heard
-	local function Hear(_, value)
-		if not InCombatLockdown() then
-			ns.PlaySoundEntry(value)
-		end
-	end
-	Dropdown("alertSound", "Sound", sounds, "Plays when you reach 5 stacks.", Hear)
-	Check(
-		"cc",
-		"Clearcasting alert",
-		"Elemental Focus: your next damage spell costs no mana (best spent on Fire Nova)."
-	)
-	Slider("ccScale", "Clearcasting alert size", 0.5, 2, 0.05, "%.2f")
-
-	Header("Stormstrike")
-	Check(
-		"ssAlert",
-		"Glow Stormstrike when it is ready",
-		"In combat, glows every Stormstrike button while it is off cooldown. Uses the glow style above."
-	)
-	Check("ssSound", "Sound when Stormstrike is ready", "Plays in combat when Stormstrike comes off cooldown.", Nothing)
-	Dropdown("ssSoundName", "Stormstrike sound", sounds, nil, Hear)
-
-	Header("Tracker icons")
-	Dropdown("trackLayout", "Layout", {
-		{ "horizontal", "One row" },
-		{ "vertical", "One column" },
-		{ "separate", "Every icon on its own" },
-	}, "On its own, an icon is dragged separately while the frames are unlocked.")
-	local function Free(key, what)
-		Check(
-			"trackFree_" .. key,
-			"Move " .. what .. " separately",
-			'Takes the icon off the bar so you can drag it on its own while the frames are unlocked. Always on with the layout "Every icon on its own".'
-		)
-	end
-	Check(
-		"trackFlameShock",
-		"Track Flame Shock on the target",
-		"Border: yellow at half its time left, orange at a quarter, red when it is not on the target."
-	)
-	Free("flameShock", "Flame Shock")
-	Check(
-		"trackStormstrike",
-		"Track the Stormstrike debuff",
-		"+20% on your next Lightning Bolt or Earth Shock: cast the 5-stack Bolt inside it."
-	)
-	Free("stormstrike", "Stormstrike debuff")
-	Check(
-		"trackShield",
-		"Track Lightning / Water Shield",
-		"Border: yellow at 2 charges, orange at 1, red when the shield is gone."
-	)
-	Free("shield", "the shield")
-	Check("trackFarseer", "Track Rage of the Farseer", "Buff time while active, then its cooldown.")
-	Free("farseer", "Rage of the Farseer")
-	Check(
-		"trackFlurry",
-		"Track Flurry",
-		"Shows the Flurry buff and its charges while an enemy is selected. Only with the Flurry talent."
-	)
-	Free("flurry", "Flurry")
-	Check(
-		"trackImpStormstrike",
-		"Track Improved Stormstrike",
-		"Shows the Improved Stormstrike buff while an enemy is selected. Only with the talent."
-	)
-	Free("impStormstrike", "Improved Stormstrike")
-	Slider("iconSize", "Tracker icon size", 24, 64, 2, "%d")
-	Check("expireAlert", "Highlight icons that run out", "The icon grows and pulses while it is about to expire.")
-	Header("Reminders")
-	Check(
-		"reminders",
-		"Pre-pull reminders",
-		"Out of combat: missing shield, missing or expiring weapon imbue.",
-		Reminders
-	)
-	Slider("imbueWarn", "Warn when the imbue has less than", 1, 15, 1, "%d min", nil, Reminders)
-	-- every text setting shows a sample for a few seconds
-	local function Sample()
-		ns.Run("reminder sample", ns.SampleReminder)
-	end
-	Button("Reminder text", "Show a sample", function()
-		if InCombatLockdown() then
-			ns.Print("the sample works out of combat.")
-			return
-		end
-		Sample()
-	end, "Shows the reminder text for 5 seconds. Out of combat only.")
-	Slider("remindSize", "Text size", 12, 64, 1, "%d", nil, Sample)
-	Dropdown(
-		"remindFont",
-		"Font",
-		ns.FontChoices,
-		"Fonts from ElvUI and other addons that share theirs are listed too.",
-		Sample
-	)
-	Dropdown("remindOutline", "Outline", {
-		{ "NONE", "None" },
-		{ "OUTLINE", "Thin" },
-		{ "THICKOUTLINE", "Thick" },
-	}, nil, Sample)
-	Color("remindColor", "Color: missing", "A shield or weapon imbue is missing.", Sample)
-	Color("remindWarnColor", "Color: running out", "A weapon imbue is about to run out.", Sample)
-	local effects = {}
-	for _, e in ipairs(ns.REMIND_EFFECTS) do
-		effects[#effects + 1] = { e.key, e.name }
-	end
-	Dropdown("remindEffect", "Text effect", effects, nil, Sample)
-	Slider("remindSpeed", "Effect speed", 0.25, 2, 0.25, "%.2f per second", nil, Sample)
-
+		ns.OpenOptions()
+	end, "Opens the Stormwatch window. You can also left-click the minimap button or type /swatch.", true))
 	Settings.RegisterAddOnCategory(category)
 end
 
 function ns.OpenOptions()
-	if category and Settings.OpenToCategory then
-		Settings.OpenToCategory(category:GetID())
-	else
-		ns.Print("/swatch test | unlock | lock | status | reset")
-	end
+	ns.Run("window", ns.ShowWindow)
 end

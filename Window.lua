@@ -1,0 +1,675 @@
+-- The settings window: pages and rows from Options.lua, the preview from
+-- Preview.lua. Plain frames of our own, built the first time it opens (also in
+-- combat: nothing here is game-driven).
+local ADDON, ns = ...
+
+local ART = "Interface\\AddOns\\" .. ADDON .. "\\art\\"
+local WIDTH, HEIGHT = 960, 660
+local TOP, FOOT, NAV, STAGE = 56, 52, 210, 230
+local ROW, HEAD = 44, 42
+
+local C = {
+	ink = { 0.024, 0.043, 0.086 },
+	deep = { 0.039, 0.078, 0.149 },
+	row = { 0.063, 0.114, 0.208 },
+	line = { 0.114, 0.192, 0.337 },
+	edge = { 0.278, 0.376, 0.561 },
+	blue = { 0.078, 0.235, 0.561 },
+	sky = { 0.373, 0.824, 1 },
+	gold = { 1, 0.761, 0.204 },
+	text = { 0.902, 0.945, 1 },
+	dim = { 0.553, 0.639, 0.78 },
+}
+
+local win -- nil until it is first opened
+
+--------------------------------------------------
+-- PARTS (shared with Preview.lua)
+--------------------------------------------------
+local function Fill(parent, color, layer, sub)
+	local t = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub)
+	t:SetColorTexture(color[1], color[2], color[3])
+	return t
+end
+
+-- A filled box with a 1 px edge
+local function Box(frame, fill, edge)
+	frame.edge = Fill(frame, edge, "BACKGROUND", -8)
+	frame.edge:SetAllPoints()
+	frame.fill = Fill(frame, fill, "BACKGROUND", -7)
+	frame.fill:SetPoint("TOPLEFT", 1, -1)
+	frame.fill:SetPoint("BOTTOMRIGHT", -1, 1)
+end
+
+local function Paint(texture, color)
+	texture:SetColorTexture(color[1], color[2], color[3])
+end
+
+local function Thumb(slider, color, width, height)
+	slider:SetThumbTexture("Interface\\Buttons\\WHITE8X8")
+	local t = slider:GetThumbTexture()
+	t:SetVertexColor(color[1], color[2], color[3])
+	t:SetSize(width, height)
+end
+
+local function Text(parent, font, color, text)
+	local fs = parent:CreateFontString(nil, "OVERLAY", font)
+	fs:SetTextColor(color[1], color[2], color[3])
+	fs:SetText(text or "")
+	return fs
+end
+
+-- The mark for "on" and for one stack: lit gold, or an empty outline
+local function Diamond(parent, size)
+	local d = CreateFrame("Frame", nil, parent)
+	d:SetSize(size, size)
+	d.edge = d:CreateTexture(nil, "ARTWORK", nil, 1)
+	d.edge:SetAllPoints()
+	d.edge:SetTexture(ART .. "diamond")
+	d.fill = d:CreateTexture(nil, "ARTWORK", nil, 2)
+	d.fill:SetPoint("TOPLEFT", 2, -2)
+	d.fill:SetPoint("BOTTOMRIGHT", -2, 2)
+	d.fill:SetTexture(ART .. "diamond")
+	function d:SetLit(lit)
+		self.lit = lit
+		if lit then
+			self.edge:SetVertexColor(1, 0.94, 0.69)
+			self.fill:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+		else
+			self.edge:SetVertexColor(C.edge[1], C.edge[2], C.edge[3])
+			self.fill:SetVertexColor(C.ink[1], C.ink[2], C.ink[3])
+		end
+	end
+	d:SetLit(false)
+	return d
+end
+
+ns.UI = { COLORS = C, ART = ART, Text = Text, Diamond = Diamond }
+
+local function Hover(b)
+	b:HookScript("OnEnter", function(self)
+		Paint(self.edge, C.sky)
+	end)
+	b:HookScript("OnLeave", function(self)
+		Paint(self.edge, self.edgeColor)
+	end)
+end
+
+local function Button(parent, text, width, onClick, color)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(width, 30)
+	b.edgeColor = color or C.line
+	Box(b, C.row, b.edgeColor)
+	b.label = Text(b, "GameFontHighlight", color or C.text, text)
+	b.label:SetPoint("CENTER")
+	b:SetScript("OnClick", function()
+		ns.Run("window button", onClick)
+	end)
+	Hover(b)
+	return b
+end
+
+local function Enable(b, on)
+	b:SetEnabled(on)
+	b:SetAlpha(on and 1 or 0.4)
+end
+
+local function Tooltip(frame, s)
+	if not s.tip then
+		return
+	end
+	frame:HookScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(s.label, C.sky[1], C.sky[2], C.sky[3])
+		GameTooltip:AddLine(s.tip, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	frame:HookScript("OnLeave", function(self)
+		if GameTooltip:GetOwner() == self then
+			GameTooltip:Hide()
+		end
+	end)
+end
+
+--------------------------------------------------
+-- CONTROLS: each returns the frame and a function that shows the saved value
+--------------------------------------------------
+local CONTROL = {}
+
+function CONTROL.toggle(row, key)
+	local b = CreateFrame("Button", nil, row)
+	b:SetSize(40, 20)
+	b.edgeColor = C.edge
+	Box(b, C.ink, C.edge)
+	local knob = Fill(b, C.dim, "ARTWORK")
+	knob:SetSize(16, 14)
+	b:SetScript("OnClick", function()
+		ns.ChangeSetting(key, not ns.db[key])
+	end)
+	Hover(b)
+	return b,
+		function()
+			local on = ns.db[key]
+			b.edgeColor = on and C.sky or C.edge
+			Paint(b.edge, b.edgeColor)
+			Paint(b.fill, on and C.blue or C.ink)
+			Paint(knob, on and C.text or C.dim)
+			knob:ClearAllPoints()
+			knob:SetPoint("LEFT", on and 21 or 3, 0)
+		end
+end
+
+function CONTROL.slider(row, key, s)
+	local box = CreateFrame("Frame", nil, row)
+	box:SetSize(290, 20)
+	local value = Text(box, "GameFontHighlight", C.dim)
+	value:SetPoint("RIGHT")
+	local sl = CreateFrame("Slider", nil, box)
+	box.slider = sl
+	sl:SetSize(180, 20)
+	sl:SetPoint("LEFT")
+	sl:SetOrientation("HORIZONTAL")
+	local track = Fill(sl, C.line)
+	track:SetHeight(4)
+	track:SetPoint("LEFT")
+	track:SetPoint("RIGHT")
+	Thumb(sl, C.sky, 10, 18)
+	sl:SetMinMaxValues(s.lo, s.hi)
+	sl:SetValueStep(s.step)
+	sl:SetObeyStepOnDrag(true)
+	-- showing a saved value must never write it: one from an older version can
+	-- lie between two steps
+	local showing = false
+	sl:SetScript("OnValueChanged", function(_, v)
+		if not showing then
+			v = s.lo + math.floor((v - s.lo) / s.step + 0.5) * s.step
+			ns.ChangeSetting(key, tonumber(("%.4f"):format(v)))
+		end
+	end)
+	Tooltip(sl, s)
+	return box,
+		function()
+			showing = true
+			sl:SetValue(ns.db[key])
+			showing = false
+			value:SetText(s.fmt:format(ns.db[key]))
+		end
+end
+
+function CONTROL.choice(row, key, s)
+	local d = CreateFrame("DropdownButton", nil, row)
+	d:SetSize(220, 26)
+	d.edgeColor = C.line
+	Box(d, C.ink, C.line)
+	local arrow = d:CreateTexture(nil, "ARTWORK")
+	arrow:SetSize(14, 14)
+	arrow:SetPoint("RIGHT", -6, 0)
+	arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+	arrow:SetRotation(-math.pi / 2)
+	local text = Text(d, "GameFontHighlight", C.text)
+	text:SetPoint("LEFT", 8, 0)
+	text:SetPoint("RIGHT", arrow, "LEFT", -4, 0)
+	text:SetJustifyH("LEFT")
+	text:SetWordWrap(false)
+	local function IsChosen(v)
+		return ns.db[key] == v
+	end
+	local function Choose(v)
+		ns.ChangeSetting(key, v)
+	end
+	d:SetupMenu(function(_, menu)
+		local choices = ns.Choices(s)
+		if #choices > 12 then
+			menu:SetScrollMode(300)
+		end
+		for _, ch in ipairs(choices) do
+			menu:CreateRadio(ch[2], IsChosen, Choose, ch[1])
+		end
+	end)
+	Hover(d)
+	return d,
+		function()
+			local saved = ns.db[key]
+			-- not in the list: a shared font whose addon is not loaded
+			local name = tostring(saved):gsub("^lsm:", "")
+			for _, ch in ipairs(ns.Choices(s)) do
+				if ch[1] == saved then
+					name = ch[2]
+				end
+			end
+			text:SetText(name)
+		end
+end
+
+-- The game's color picker is shared by all addons: it is ours while it still
+-- holds our cancel function
+local cancelColor
+local function ClosePicker(restore)
+	local cancel = cancelColor
+	cancelColor = nil
+	if cancel and ColorPickerFrame:IsShown() and ColorPickerFrame.cancelFunc == cancel then
+		if restore then
+			cancel()
+		end
+		ColorPickerFrame:Hide()
+	end
+end
+
+function CONTROL.color(row, key)
+	local b = CreateFrame("Button", nil, row)
+	b:SetSize(46, 24)
+	b.edgeColor = C.edge
+	Box(b, C.ink, C.edge)
+	b:SetScript("OnClick", function()
+		local old = ns.db[key]
+		local r, g, bl = ns.HexRGB(old)
+		local ready = false -- the picker also reports the color it opens with
+		cancelColor = function()
+			ns.ChangeSetting(key, old)
+		end
+		ColorPickerFrame:SetupColorPickerAndShow({
+			r = r / 255,
+			g = g / 255,
+			b = bl / 255,
+			hasOpacity = false,
+			swatchFunc = function()
+				if ready then
+					local nr, ng, nb = ColorPickerFrame:GetColorRGB()
+					ns.ChangeSetting(
+						key,
+						("ff%02x%02x%02x"):format(
+							math.floor(nr * 255 + 0.5),
+							math.floor(ng * 255 + 0.5),
+							math.floor(nb * 255 + 0.5)
+						)
+					)
+				end
+			end,
+			cancelFunc = cancelColor,
+		})
+		ready = true
+	end)
+	Hover(b)
+	return b, function()
+		local r, g, bl = ns.HexRGB(ns.db[key])
+		Paint(b.fill, { r / 255, g / 255, bl / 255 })
+	end
+end
+
+--------------------------------------------------
+-- PAGES
+--------------------------------------------------
+-- One setting or button; returns its height
+local function AddRow(list, entry, y)
+	if type(entry) == "table" and entry.header then
+		local h = Text(list, "GameFontNormalLarge", C.sky, entry.header)
+		h:SetPoint("BOTTOMLEFT", list, "TOPLEFT", 20, -y - HEAD + 6)
+		return HEAD
+	end
+	local isButton = type(entry) == "table"
+	local s = isButton and entry or ns.SETTINGS[entry]
+	local row = CreateFrame("Frame", nil, list)
+	row:SetPoint("TOPLEFT", 20, -y)
+	row:SetPoint("TOPRIGHT", -24, -y)
+	row:SetHeight(ROW)
+	local line = Fill(row, C.row)
+	line:SetHeight(1)
+	line:SetPoint("BOTTOMLEFT")
+	line:SetPoint("BOTTOMRIGHT")
+	local label = Text(row, "GameFontHighlight", C.text, s.label)
+	label:SetPoint("LEFT", 0, s.note and 7 or 0)
+	if s.note then
+		local note = Text(row, "GameFontHighlightSmall", C.dim, s.note)
+		note:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
+	end
+	row:EnableMouse(true)
+	Tooltip(row, s)
+	if isButton then
+		local b = Button(row, s.button, 120, s.onClick)
+		b:SetPoint("RIGHT")
+		if s.noCombat then
+			win.noCombat[#win.noCombat + 1] = b
+			Enable(b, not win.combat)
+		end
+		list.buttons[s.button] = b
+		return ROW
+	end
+	local control, show = CONTROL[s.kind](row, entry, s)
+	control:SetPoint("RIGHT")
+	if s.kind ~= "slider" then
+		Tooltip(control, s)
+	end
+	list.controls[entry] = control
+	list.show[entry] = show
+	return ROW
+end
+
+local function BuildPage(page)
+	local list = CreateFrame("Frame", nil, win.scroll)
+	list:SetWidth(WIDTH - NAV - 2)
+	list.controls, list.show, list.buttons = {}, {}, {}
+	local y = 6
+	for _, entry in ipairs(page.rows) do
+		y = y + AddRow(list, entry, y)
+	end
+	list.height = y + 16
+	list:SetHeight(list.height)
+	return list
+end
+
+local function ScrollTo(v)
+	local range = math.max(0, win.lists[win.page.key].height - win.scroll.height)
+	v = math.max(0, math.min(range, v))
+	win.scroll:SetVerticalScroll(v)
+	win.scroll.at = v
+	local bar = win.scroll.bar
+	bar:SetShown(range > 0)
+	bar:SetMinMaxValues(0, range)
+	bar:SetValue(v)
+end
+
+local function ShowPage(page)
+	local old = win.page and win.lists[win.page.key]
+	if old then
+		old:Hide()
+	end
+	win.page = page
+	local list = win.lists[page.key]
+	if not list then
+		list = BuildPage(page)
+		win.lists[page.key] = list
+	end
+	win.scroll:SetScrollChild(list)
+	list:Show()
+	ScrollTo(0)
+	ns.RefreshWindow()
+end
+
+--------------------------------------------------
+-- THE WINDOW
+--------------------------------------------------
+-- What rebuilds or moves frames right away has to wait for the end of combat
+local function SetCombat(on)
+	win.combat = on
+	for _, b in ipairs(win.noCombat) do
+		Enable(b, not on)
+	end
+	win.combatLine:SetShown(on)
+	if on then
+		win.ask:Hide()
+	end
+end
+
+local function StopDrag()
+	if win.moving then
+		win.moving = false
+		win:StopMovingOrSizing()
+		win:SetUserPlaced(false) -- we save the place ourselves
+		ns.db.windowPoint = ns.SavedPoint(win)
+	end
+end
+
+local function BuildTop()
+	local top = CreateFrame("Frame", nil, win)
+	top:SetPoint("TOPLEFT", 1, -1)
+	top:SetPoint("TOPRIGHT", -1, -1)
+	top:SetHeight(TOP)
+	Fill(top, C.ink):SetAllPoints()
+	top:EnableMouse(true)
+	top:RegisterForDrag("LeftButton")
+	top:SetScript("OnDragStart", function()
+		win.moving = true
+		win:StartMoving()
+	end)
+	top:SetScript("OnDragStop", StopDrag)
+	win.top = top
+	local logo = top:CreateTexture(nil, "ARTWORK")
+	logo:SetSize(36, 36)
+	logo:SetPoint("LEFT", 16, 0)
+	logo:SetTexture(ART .. "logo")
+	Text(top, "GameFontNormalHuge", C.text, "Stormwatch"):SetPoint("LEFT", logo, "RIGHT", 12, 0)
+	local close = Button(top, "X", 30, function()
+		win:Hide()
+	end)
+	close:SetPoint("RIGHT", -13, 0)
+	local version = C_AddOns and ns.Get(C_AddOns.GetAddOnMetadata, ADDON, "Version") or ""
+	if version:find("^@") then
+		version = "dev" -- run from the source: the packager fills the number in
+	end
+	Text(top, "GameFontHighlightSmall", C.dim, version):SetPoint("RIGHT", close, "LEFT", -14, 0)
+end
+
+local function BuildNav()
+	local nav = CreateFrame("Frame", nil, win)
+	nav:SetPoint("TOPLEFT", 1, -TOP - 2)
+	nav:SetPoint("BOTTOMLEFT", 1, FOOT + 2)
+	nav:SetWidth(NAV)
+	Fill(nav, C.ink):SetAllPoints()
+	win.nav = {}
+	for i, page in ipairs(ns.PAGES) do
+		local b = CreateFrame("Button", nil, nav)
+		b:SetSize(NAV, 42)
+		b:SetPoint("TOPLEFT", 0, -12 - (i - 1) * 42)
+		b.bg = Fill(b, C.row)
+		b.bg:SetAllPoints()
+		b.diamond = Diamond(b, 16)
+		b.diamond:SetPoint("LEFT", 15, 0)
+		b.diamond:SetShown(page.onKeys ~= nil)
+		b.label = Text(b, "GameFontHighlight", C.dim, page.name)
+		b.label:SetPoint("LEFT", 43, 0)
+		b:SetScript("OnClick", function()
+			ns.Run("window page", ShowPage, page)
+		end)
+		b:SetScript("OnEnter", function(self)
+			self.label:SetTextColor(C.sky[1], C.sky[2], C.sky[3])
+		end)
+		b:SetScript("OnLeave", function(self)
+			local c = win.page == page and C.text or C.dim
+			self.label:SetTextColor(c[1], c[2], c[3])
+		end)
+		win.nav[page.key] = b
+	end
+end
+
+local function BuildScroll()
+	local scroll = CreateFrame("ScrollFrame", nil, win)
+	scroll:SetPoint("TOPLEFT", NAV + 2, -TOP - STAGE - 3)
+	scroll:SetPoint("BOTTOMRIGHT", -1, FOOT + 2)
+	scroll.height = HEIGHT - TOP - STAGE - FOOT - 5
+	scroll.at = 0
+	scroll:EnableMouseWheel(true)
+	scroll:SetScript("OnMouseWheel", function(self, delta)
+		ScrollTo(self.at - delta * ROW)
+	end)
+	win.scroll = scroll
+	local bar = CreateFrame("Slider", nil, win)
+	bar:SetOrientation("VERTICAL")
+	bar:SetWidth(10)
+	bar:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -4, -6)
+	bar:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", -4, 6)
+	bar:SetFrameLevel(scroll:GetFrameLevel() + 10)
+	Fill(bar, C.ink):SetAllPoints()
+	Thumb(bar, C.edge, 10, 60)
+	bar:SetScript("OnValueChanged", function(_, v)
+		if v ~= scroll.at then
+			scroll.at = v
+			scroll:SetVerticalScroll(v)
+		end
+	end)
+	scroll.bar = bar
+end
+
+local function BuildFoot()
+	local foot = CreateFrame("Frame", nil, win)
+	foot:SetPoint("BOTTOMLEFT", 1, 1)
+	foot:SetPoint("BOTTOMRIGHT", -1, 1)
+	foot:SetHeight(FOOT)
+	Fill(foot, C.ink):SetAllPoints()
+	win.move = Button(foot, "Move frames", 130, function()
+		ns.SetUnlocked(not ns.unlocked)
+	end)
+	win.move:SetPoint("LEFT", 17, 0)
+	win.test = Button(foot, "Test on screen", 130, function()
+		ns.Preview(5)
+	end)
+	win.test:SetPoint("LEFT", win.move, "RIGHT", 10, 0)
+	win.noCombat = { win.move, win.test }
+	win.done = Button(foot, "Done", 110, function()
+		win:Hide()
+	end, C.gold)
+	win.done:SetPoint("RIGHT", -17, 0)
+	win.combatLine =
+		Text(foot, "GameFontHighlight", C.gold, "In combat: most changes show on your screen when the fight ends.")
+	win.combatLine:SetPoint("LEFT", win.test, "RIGHT", 16, 0)
+	win.combatLine:SetPoint("RIGHT", win.done, "LEFT", -16, 0)
+	win.combatLine:SetJustifyH("LEFT")
+end
+
+-- A question over the whole window
+local function BuildAsk()
+	local ask = CreateFrame("Frame", nil, win)
+	ask:SetAllPoints()
+	ask:SetFrameLevel(win:GetFrameLevel() + 100)
+	ask:EnableMouse(true)
+	ask:EnableMouseWheel(true)
+	local shade = ask:CreateTexture(nil, "BACKGROUND")
+	shade:SetAllPoints()
+	shade:SetColorTexture(0, 0, 0, 0.7)
+	local box = CreateFrame("Frame", nil, ask)
+	box:SetSize(420, 150)
+	box:SetPoint("CENTER")
+	Box(box, C.deep, C.gold)
+	ask.text = Text(box, "GameFontHighlight", C.text)
+	ask.text:SetPoint("TOP", 0, -28)
+	ask.text:SetWidth(370)
+	ask.yes = Button(box, "", 130, function()
+		ask:Hide()
+		ask.onYes()
+	end, C.gold)
+	ask.yes:SetPoint("BOTTOMRIGHT", box, "BOTTOM", -6, 20)
+	ask.no = Button(box, "Cancel", 130, function()
+		ask:Hide()
+	end)
+	ask.no:SetPoint("BOTTOMLEFT", box, "BOTTOM", 6, 20)
+	ask:Hide()
+	win.ask = ask
+end
+
+local function Ask(text, yes, onYes)
+	win.ask.text:SetText(text)
+	win.ask.yes.label:SetText(yes)
+	win.ask.onYes = onYes
+	win.ask:Show()
+end
+
+local function Build()
+	win = CreateFrame("Frame", "StormwatchWindow", UIParent)
+	win:Hide()
+	win:SetSize(WIDTH, HEIGHT)
+	win:SetFrameStrata("HIGH") -- under the color picker and the game's dialogs
+	win:SetToplevel(true)
+	win:SetClampedToScreen(true)
+	win:SetMovable(true)
+	win:EnableMouse(true)
+	Box(win, C.deep, C.line)
+	win.lists = {}
+	BuildTop()
+	BuildNav()
+	BuildScroll()
+	BuildFoot()
+	BuildAsk()
+	win.stage = ns.BuildPreview(win)
+	win.stage:SetPoint("TOPLEFT", NAV + 2, -TOP - 2)
+	win.stage:SetPoint("TOPRIGHT", -1, -TOP - 2)
+	win.stage:SetHeight(STAGE)
+	win:RegisterEvent("PLAYER_REGEN_DISABLED")
+	win:RegisterEvent("PLAYER_REGEN_ENABLED")
+	win:SetScript("OnEvent", function(_, event)
+		ns.Run("window combat", SetCombat, event == "PLAYER_REGEN_DISABLED")
+	end)
+	win:SetScript("OnHide", function(self)
+		StopDrag()
+		if self:IsShown() then
+			return -- only the whole interface was hidden (Alt+Z)
+		end
+		self.ask:Hide()
+		ClosePicker(true)
+	end)
+	SetCombat(InCombatLockdown())
+	ShowPage(ns.PAGES[1])
+	UISpecialFrames[#UISpecialFrames + 1] = "StormwatchWindow" -- closes with Esc
+end
+
+local hiddenForTest = false
+
+function ns.ShowWindow()
+	if not ns.active then
+		return
+	end
+	hiddenForTest = false
+	if not win then
+		if not ns.Run("build window", Build) then
+			-- half a window is no use: say so once (ns.Run did) and try again next time
+			if win then
+				win:Hide()
+				win:UnregisterAllEvents()
+			end
+			win = nil
+			return
+		end
+	end
+	if not win:IsShown() then
+		-- whole on small screens and with a large UI scale
+		local scale = math.min(1, UIParent:GetWidth() / (WIDTH + 20), UIParent:GetHeight() / (HEIGHT + 20))
+		win:SetScale(scale)
+		ns.PlaceScaled(win, ns.db.windowPoint or { "CENTER", "UIParent", "CENTER", 0, 0 }, scale)
+		win:Show()
+	end
+	win:Raise()
+	ns.RefreshWindow()
+end
+
+-- Show the saved values, the diamonds and the preview
+function ns.RefreshWindow()
+	if not (win and win.page) then
+		return -- not opened yet
+	end
+	local list = win.lists[win.page.key]
+	for key, show in pairs(list.show) do
+		ns.Run("window " .. key, show)
+	end
+	for _, page in ipairs(ns.PAGES) do
+		local b = win.nav[page.key]
+		local here = page == win.page
+		local c = here and C.text or C.dim
+		b.bg:SetShown(here)
+		b.label:SetTextColor(c[1], c[2], c[3])
+		b.diamond:SetLit(ns.PageLit(page))
+	end
+	win.move.label:SetText(ns.unlocked and "Lock frames" or "Move frames")
+	ns.Run("preview", ns.UpdatePreview, win.stage, win.page.key)
+end
+
+-- Every setting was replaced: an open color picker belongs to the old ones
+function ns.SettingsReplaced()
+	ClosePicker(false)
+	ns.RefreshWindow()
+end
+
+function ns.AskReset()
+	Ask("Reset all settings and frame positions to their defaults?", "Reset", ns.ResetSettings)
+end
+
+-- /swatch test and the Test button: out of the way while it runs, back after
+function ns.HideWindowForTest()
+	if win and win:IsShown() then
+		win:Hide()
+		hiddenForTest = true
+	end
+end
+
+function ns.ShowWindowAfterTest()
+	if hiddenForTest then
+		ns.ShowWindow()
+	end
+end

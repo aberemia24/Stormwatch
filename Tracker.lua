@@ -305,7 +305,7 @@ end
 
 -- "Running out": the game plays these while the aura is in its refresh window
 -- (pandemic: roughly the last 30% for most DoTs and buffs that carry time over)
-local function ExpiringPulse(target)
+function ns.ExpiringPulse(target)
 	local g = target:CreateAnimationGroup()
 	g:SetLooping("BOUNCE")
 	local s = g:CreateAnimation("Scale")
@@ -440,7 +440,7 @@ local function BuildIcon(holder, def)
 				f:SetApplicationCount(c)
 			end
 			if db.expireAlert then
-				ns.Run("pandemic pulse " .. def.key, f.AddPandemicActiveAnimation, f, ExpiringPulse(body))
+				ns.Run("pandemic pulse " .. def.key, f.AddPandemicActiveAnimation, f, ns.ExpiringPulse(body))
 			end
 		end),
 	})
@@ -457,13 +457,16 @@ function ns.BuildTracker()
 	ns.trackHost, ns.trackIcons = nil, {}
 	movables = {}
 	ns.trackKnown = ns.TrackerKnownKey()
+	if db.trackLayout ~= "separate" then
+		db.trackBarLayout = db.trackLayout
+	end
+	if not db.tracker then
+		return
+	end
 	local host = MakeStrip()
 	ns.trackHost = host
 	local size, gap = db.iconSize, 4
 	local step = size + gap
-	if db.trackLayout ~= "separate" then
-		db.trackBarLayout = db.trackLayout
-	end
 	local vertical = db.trackBarLayout == "vertical"
 	local shown, occupied, onBar = {}, {}, 0
 	for _, def in ipairs(ns.TRACKERS) do
@@ -709,7 +712,7 @@ local function FontFile(key)
 end
 
 -- "AARRGGBB" -> r, g, b (0-255)
-local function HexRGB(hex)
+function ns.HexRGB(hex)
 	local r, g, b = tostring(hex):match("(%x%x)(%x%x)(%x%x)$")
 	if not r then
 		return 255, 255, 255
@@ -717,22 +720,22 @@ local function HexRGB(hex)
 	return tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)
 end
 
--- What the reminder shows: { text, warn } lines (warn = running out, the
--- second color). white (0-1) blends the colors toward white.
-local remindLines = {}
-local function RemindText(white)
+-- Colored text for { text, warn } lines (warn = running out, the second
+-- color). white (0-1) blends the colors toward white.
+function ns.RemindText(lines, white)
 	local db = ns.db
 	local out = {}
-	for i, line in ipairs(remindLines) do
-		local r, g, b = HexRGB(line.warn and db.remindWarnColor or db.remindColor)
+	for i, line in ipairs(lines) do
+		local r, g, b = ns.HexRGB(line.warn and db.remindWarnColor or db.remindColor)
 		r, g, b = r + (255 - r) * white, g + (255 - g) * white, b + (255 - b) * white
 		out[i] = ("|cff%02x%02x%02x%s|r"):format(math.floor(r), math.floor(g), math.floor(b), line.text)
 	end
 	return table.concat(out, "\n")
 end
 
--- Text effects. wave runs 0 -> 1 -> 0 once per cycle. The text is our own and
--- only shown out of combat, so a plain OnUpdate can drive it.
+-- Text effects: run(text, wave, lines). wave runs 0 -> 1 -> 0 once per cycle.
+-- The text is our own (the reminder, or the one in the settings preview), so a
+-- plain OnUpdate can drive it.
 ns.REMIND_EFFECTS = {
 	{ key = "none", name = "None" },
 	{
@@ -766,19 +769,31 @@ ns.REMIND_EFFECTS = {
 	{
 		key = "color",
 		name = "Color flash",
-		run = function(text, wave)
-			text:SetText(RemindText(0.8 * wave))
+		run = function(text, wave, lines)
+			text:SetText(ns.RemindText(lines, 0.8 * wave))
 		end,
 	},
 }
 
+function ns.RemindEffect()
+	for _, e in ipairs(ns.REMIND_EFFECTS) do
+		if e.key == ns.db.remindEffect then
+			return e.run
+		end
+	end
+end
+
+function ns.RemindWave(start)
+	return (1 - math.cos((GetTime() - start) * ns.db.remindSpeed * 2 * math.pi)) / 2
+end
+
+local remindLines = {} -- what the reminder shows now
 local remindRun -- the chosen effect's run function
 local remindStart = 0
 local remindSample -- set while a settings sample shows
 
 -- Undo what an effect left on the text
-local function StillText()
-	local fs = reminder.text
+function ns.StillText(fs)
 	fs:SetAlpha(1)
 	fs:SetTextScale(1)
 	fs:SetPoint("CENTER", 0, 0)
@@ -789,8 +804,7 @@ reminder:SetScript("OnUpdate", function(self)
 	if not remindRun or (ns.unlocked and not remindSample) then
 		return
 	end
-	local phase = (GetTime() - remindStart) * ns.db.remindSpeed
-	if not ns.Run("reminder effect", remindRun, self.text, (1 - math.cos(phase * 2 * math.pi)) / 2) then
+	if not ns.Run("reminder effect", remindRun, self.text, ns.RemindWave(remindStart), remindLines) then
 		remindRun = nil -- reported once; don't fail on every frame
 	end
 end)
@@ -800,7 +814,7 @@ end)
 local remindShown
 local function ShowReminder(lines)
 	remindLines = lines
-	local text = RemindText(0)
+	local text = ns.RemindText(lines, 0)
 	if text ~= remindShown then
 		remindShown = text
 		local fs = reminder.text
@@ -812,23 +826,21 @@ local function ShowReminder(lines)
 	reminder:Show()
 end
 
--- Font, size, outline and effect from the settings
-function ns.StyleReminder()
+-- Font, size and outline from the settings
+function ns.FontRemindText(fs)
 	local db = ns.db
-	local fs = reminder.text
 	local flags = db.remindOutline ~= "NONE" and db.remindOutline or ""
 	local ok, set = pcall(fs.SetFont, fs, FontFile(db.remindFont), db.remindSize, flags)
 	if not ok or set == false then
 		-- a font file that is gone or broken
 		fs:SetFont(DEFAULT_FONT, db.remindSize, flags)
 	end
-	StillText()
-	local run
-	for _, e in ipairs(ns.REMIND_EFFECTS) do
-		if e.key == db.remindEffect then
-			run = e.run
-		end
-	end
+	ns.StillText(fs)
+end
+
+function ns.StyleReminder()
+	ns.FontRemindText(reminder.text)
+	local run = ns.RemindEffect()
 	-- only a new effect starts over: dragging a slider or a color, or a
 	-- rebuild, keeps the running one going
 	if run ~= remindRun then
@@ -916,18 +928,25 @@ function ns.QueueReminders()
 	end)
 end
 
--- A text setting changed: show both kinds of line for a few seconds, above the
--- settings window, so the choice can be seen while picking it
+-- One line of each kind, for the sample and the settings preview
+function ns.SampleLines()
+	return {
+		{ text = ShieldName() .. " missing" },
+		{ text = ("Main hand: imbue %s left"):format(FormatTime(ns.db.imbueWarn * 60 - 1)), warn = true },
+	}
+end
+
+-- A text setting changed: show both kinds of line for a few seconds where the
+-- reminder sits on screen. It stays under the settings window, which has its
+-- own preview of the text.
 function ns.SampleReminder()
 	ns.StyleReminder()
 	if not InCombatLockdown() then
 		local token = {}
 		remindSample = token
-		reminder:SetFrameStrata("TOOLTIP")
 		C_Timer.After(5, function()
 			if remindSample == token then
 				remindSample = nil
-				reminder:SetFrameStrata("MEDIUM")
 				ns.Run("reminders", ns.UpdateReminders)
 			end
 		end)
@@ -941,14 +960,11 @@ function ns.UpdateReminders()
 		return
 	end
 	if remindSample and not InCombatLockdown() then
-		ShowReminder({
-			{ text = ShieldName() .. " missing" },
-			{ text = ("Main hand: imbue %s left"):format(FormatTime(db.imbueWarn * 60 - 1)), warn = true },
-		})
+		ShowReminder(ns.SampleLines())
 		return
 	end
 	if ns.unlocked and not InCombatLockdown() then
-		StillText()
+		ns.StillText(reminder.text)
 		ShowReminder({ { text = "Reminders (drag me)" } })
 		return
 	end

@@ -149,6 +149,8 @@ local function Stop()
 	ev:UnregisterAllEvents()
 end
 
+ns.StopProbe = Stop
+
 function ns.RunProbe(arg)
 	if arg == "on" then
 		ns.db.probeOn = true

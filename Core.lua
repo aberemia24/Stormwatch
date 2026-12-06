@@ -22,6 +22,8 @@ function ns.Count() end
 function ns.ProbeNote() end
 
 ns.DEFAULTS = {
+	overlay = true, -- main switch: overlay art, stack number, time bar and pulse
+	tracker = true, -- main switch: tracker bar and separate icons
 	point = { "CENTER", "UIParent", "CENTER", 0, 160 },
 	width = 256,
 	height = 128,
@@ -276,21 +278,60 @@ function ns.Rebuild()
 	end)
 end
 
--- Overlay visibility for "only in combat". Alpha (not Show/Hide) so it can
+-- "Only show in combat" for the overlay and the Clearcasting alert; either one
+-- can be switched off without the other. Alpha (not Show/Hide) so it can
 -- change in combat without touching the game-driven children.
 function ns.UpdateVisibility()
 	local db = ns.db
-	if not (db and ns.overlayHost) then
+	if not db then
 		return
 	end
-	local a = db.alpha
-	if db.hideOOC and not ns.InCombat() and not ns.unlocked and not ns.previewing then
-		a = 0
+	local visible = not db.hideOOC or ns.InCombat() or ns.unlocked or ns.previewing
+	if ns.overlayHost then
+		ns.overlayHost:SetAlpha(visible and db.alpha or 0)
 	end
-	ns.overlayHost:SetAlpha(a)
 	if ns.ccHost then
-		ns.ccHost:SetAlpha((db.hideOOC and not ns.InCombat() and not ns.previewing and not ns.unlocked) and 0 or 1)
+		ns.ccHost:SetAlpha(visible and 1 or 0)
 	end
+end
+
+-- Put a whole set of settings in place; what t leaves out gets its default.
+-- Written into the same table, because frames and LibDBIcon hold references
+-- to it. Keys in ns.PRIVATE (Options.lua) are not settings and stay.
+function ns.ReplaceSettings(t)
+	local db = ns.db
+	for k in pairs(db) do
+		if not ns.PRIVATE[k] then
+			db[k] = nil
+		end
+	end
+	for k, default in pairs(ns.DEFAULTS) do
+		local v = t[k]
+		if v == nil then
+			v = default
+		end
+		db[k] = Copy(v)
+	end
+	ns.Run("minimap", ns.UpdateMinimap)
+	ns.Rebuild()
+	ns.Run("window", ns.SettingsReplaced)
+end
+
+-- Back to the defaults. Also drops what was measured or collected, but keeps
+-- the other private keys. Out of combat only; true when done.
+function ns.ResetSettings()
+	if InCombatLockdown() then
+		ns.Print("not in combat.")
+		return false
+	end
+	if ns.StopProbe then
+		ns.StopProbe() -- a running probe would save its data again at logout
+	end
+	local db = ns.db
+	db.importUndo, db.farseerCD, db.probe, db.probeOn = nil, nil, nil, nil
+	ns.ReplaceSettings({})
+	ns.Print("settings reset.")
+	return true
 end
 
 local frame = CreateFrame("Frame")
@@ -366,7 +407,8 @@ local function Status()
 	ns.Print("status:")
 	ns.Print(
 		("  game-driven overlay: %s"):format(
-			ns.overlayBuilt and "|cff00ff00built|r"
+			not db.overlay and "off"
+				or ns.overlayBuilt and "|cff00ff00built|r"
 				or ("|cffff6060not built|r" .. (ns.nativeError and (" (" .. ns.nativeError .. ")") or ""))
 		)
 	)
@@ -410,7 +452,7 @@ local function Status()
 	for _, holder in ipairs(ns.trackIcons or {}) do
 		built[#built + 1] = holder.def.key .. (holder.container and "" or " (|cffff6060failed|r)")
 	end
-	ns.Print("  tracker icons: " .. (#built > 0 and table.concat(built, ", ") or "none"))
+	ns.Print("  tracker icons: " .. (not db.tracker and "off" or #built > 0 and table.concat(built, ", ") or "none"))
 	for key, err in pairs(ns.initErrors or {}) do
 		ns.Print(("  |cffff6060slot '%s' failed to build:|r %s"):format(key, err))
 	end
@@ -442,25 +484,11 @@ SlashCmdList.STORMWATCH = function(msg)
 			ns.RunProbe(msg:match("^probe (%a+)$"))
 		end
 	elseif msg == "reset" then
-		if InCombatLockdown() then
-			ns.Print("not in combat.")
-			return
-		end
-		-- keep what is not a setting: the minimap button's table (LibDBIcon holds
-		-- a reference to it) and the Maelstrom IDs learned on this client
-		local minimap, learned = StormwatchDB.minimap, StormwatchDB.learnedIds
-		wipe(StormwatchDB)
-		for k, v in pairs(ns.DEFAULTS) do
-			StormwatchDB[k] = Copy(v)
-		end
-		StormwatchDB.minimap, StormwatchDB.learnedIds = minimap, learned
-		ns.UpdateMinimap()
-		ns.Rebuild()
-		ns.Print("settings reset.")
-	elseif msg == "" or msg == "config" or msg == "options" then
+		ns.ResetSettings()
+	elseif msg == "" or msg == "settings" or msg == "config" or msg == "options" then
 		ns.OpenOptions()
 	else
-		ns.Print("/swatch  options | /swatch test | unlock | lock | status | auras | reset")
+		ns.Print("/swatch  settings | /swatch test | unlock | lock | status | auras | reset")
 	end
 end
 

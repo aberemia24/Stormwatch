@@ -1,4 +1,4 @@
--- Minimap button (LibDBIcon): left click = options, right click = unlock/lock
+-- Minimap button (LibDBIcon): left click = settings, right click = unlock/lock
 -- luacheck: read globals LibStub
 local _, ns = ...
 
@@ -23,7 +23,7 @@ function ns.BuildMinimap()
 		end,
 		OnTooltipShow = function(tt)
 			tt:AddLine("|cff3fa9ffStormwatch|r")
-			tt:AddLine("Left click: options", 1, 1, 1)
+			tt:AddLine("Left click: settings", 1, 1, 1)
 			tt:AddLine("Right click: " .. (ns.unlocked and "lock frames" or "move frames"), 1, 1, 1)
 			tt:AddLine("Shift + left click: test", 1, 1, 1)
 		end,

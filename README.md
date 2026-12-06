@@ -33,6 +33,7 @@ with alerts you can't miss.
 | **Your layout** | Tracker icons in a row or a column, or move any icon (or all of them) on its own. |
 | **Stays out of the way** | Tracker icons and the "shield missing" reminder hide while you are dead, on a flight path or flying. |
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
+| **Settings with a preview** | Stormwatch has its own window. Each page shows a preview that changes as you change a setting. You can turn the overlay or all tracker icons off with one switch. |
 | **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. Choose the text's size, font, outline, colors and effect (pulse, bounce, blink and more). |
 
 It works **in combat**, including the parts the game normally hides from addons:
@@ -58,7 +59,10 @@ The glow works on Blizzard's bars, **ElvUI**, Bartender4 and Dominos.
 
 ## Use
 
-Everything is in **Esc → Options → AddOns → Stormwatch**, or left-click the minimap button.
+Left-click the minimap button or type `/swatch` to open the settings window. There is also a button for it
+in **Esc → Options → AddOns → Stormwatch**.
+
+The window also opens in combat. Most changes you make there show on your screen when the fight ends.
 
 | Command | What it does |
 |---|---|

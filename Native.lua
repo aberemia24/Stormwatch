@@ -15,6 +15,7 @@ local STAGES = { 1028136, 1028137, 1028138, 1028139, 450927 } -- retail maelstro
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local RING = "Interface\\Buttons\\UI-ActionButton-Border"
 local CC_ART = 449486 -- retail Clearcasting side overlay
+ns.STAGES = STAGES -- shared with the settings preview
 
 ns.glowHosts = {}
 
@@ -388,7 +389,10 @@ end
 function ns.BuildOverlay()
 	local db = ns.db
 	ns.Abandon(ns.overlayHost) -- an old layer is abandoned, not reused
-	ns.overlayBuilt, ns.nativeError = false, nil
+	ns.overlayHost, ns.overlayBuilt, ns.nativeError = nil, false, nil
+	if not db.overlay then
+		return
+	end
 	local host = MakeHost()
 	ns.overlayHost = host
 	local W, H = db.width, db.height
@@ -623,6 +627,20 @@ end
 --------------------------------------------------
 -- CLEARCASTING
 --------------------------------------------------
+-- The two side images, placed around the middle of host; returns left, right
+function ns.ClearcastingArt(parent, host)
+	local l = parent:CreateTexture(nil, "OVERLAY")
+	l:SetTexture(CC_ART)
+	l:SetSize(128, 256)
+	l:SetPoint("RIGHT", host, "CENTER", -110, 0)
+	local r = parent:CreateTexture(nil, "OVERLAY")
+	r:SetTexture(CC_ART)
+	r:SetTexCoord(1, 0, 0, 1)
+	r:SetSize(128, 256)
+	r:SetPoint("LEFT", host, "CENTER", 110, 0)
+	return l, r
+end
+
 function ns.BuildClearcasting()
 	local db = ns.db
 	ns.Abandon(ns.ccHost)
@@ -650,23 +668,8 @@ function ns.BuildClearcasting()
 	host.mover:Hide()
 	host.preview = {}
 	ns.ccHost = host
-	local function Sides(parent, list)
-		local l = parent:CreateTexture(nil, "OVERLAY")
-		l:SetTexture(CC_ART)
-		l:SetSize(128, 256)
-		l:SetPoint("RIGHT", host, "CENTER", -110, 0)
-		local r = parent:CreateTexture(nil, "OVERLAY")
-		r:SetTexture(CC_ART)
-		r:SetTexCoord(1, 0, 0, 1)
-		r:SetSize(128, 256)
-		r:SetPoint("LEFT", host, "CENTER", 110, 0)
-		if list then
-			list[1], list[2] = l, r
-		end
-		return l, r
-	end
 	-- preview copy (ours) for /swatch test
-	local pl, pr = Sides(host)
+	local pl, pr = ns.ClearcastingArt(host, host)
 	pl:Hide()
 	pr:Hide()
 	host.preview = { pl, pr }
@@ -676,7 +679,7 @@ function ns.BuildClearcasting()
 		AddSlot(container, "cc", { [ns.CC_ID] = true }, function(f)
 			f:ClearAllPoints()
 			f:SetAllPoints(host)
-			Sides(f)
+			ns.ClearcastingArt(f, host)
 		end)
 	end)
 	if ok then
@@ -754,6 +757,7 @@ function ns.Preview(seconds)
 		ns.Print("test works out of combat.")
 		return
 	end
+	ns.Run("window", ns.HideWindowForTest) -- it would cover what the test shows
 	ShowPreview(true)
 	PlayAlert(true)
 	-- only the latest preview's timer may end it
@@ -761,7 +765,8 @@ function ns.Preview(seconds)
 	ns.previewToken = token
 	C_Timer.After(seconds, function()
 		if ns.previewToken == token then
-			ShowPreview(false)
+			ns.Run("test", ShowPreview, false)
+			ns.AfterCombat("window after test", ns.ShowWindowAfterTest)
 		end
 	end)
 	ns.Print(("showing the 5-stack look for %d seconds."):format(seconds))
@@ -818,6 +823,7 @@ function ns.SetUnlocked(on, quiet)
 	end
 	ns.UpdateTargetIcons()
 	ns.UpdateVisibility()
+	ns.Run("window", ns.RefreshWindow)
 	if #failed > 0 then
 		ns.Print("|cffff6060" .. (on and "unlock" or "lock") .. " failed for: " .. table.concat(failed, ", ") .. "|r")
 	elseif not quiet then
