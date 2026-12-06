@@ -842,7 +842,7 @@ function ns.DumpAuras()
 end
 
 -- Unlock for the tracker bar, its detached icons and the reminder text
-ns.AddUnlocker(function(on)
+ns.AddUnlocker("unlock tracker", function(on)
 	local track = ns.trackHost
 	if track then
 		-- with every icon detached the bar is empty: nothing to drag there

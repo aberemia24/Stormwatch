@@ -254,16 +254,24 @@ end
 -- hides them with a secret value, and StatusBar:SetShown refuses secrets on a
 -- frame with script handlers (the bar then never appears). So animations that
 -- must restart on show are kept alive from here, outside the secret frames.
+-- owner: the host the group goes away with (ns.Abandon); without one the
+-- group's parent chain is walked instead
 local keepAlive = {}
-function ns.KeepPlaying(group)
+local keepOwner = {}
+function ns.KeepPlaying(group, owner)
 	keepAlive[#keepAlive + 1] = group
+	keepOwner[group] = owner
 end
 
 -- Drop the kept-alive groups that live under a retired host (ns.Abandon),
 -- so the list does not grow with every rebuild
 function ns.ForgetAnimations(host)
 	for i = #keepAlive, 1, -1 do
-		local ok, p = pcall(keepAlive[i].GetParent, keepAlive[i])
+		local g = keepAlive[i]
+		local ok, p = pcall(g.GetParent, g)
+		if keepOwner[g] then
+			ok, p = true, keepOwner[g]
+		end
 		for _ = 1, 8 do
 			if not ok or p == nil or p == host then
 				break
@@ -272,6 +280,7 @@ function ns.ForgetAnimations(host)
 		end
 		if ok and p == host then
 			table.remove(keepAlive, i)
+			keepOwner[g] = nil
 		end
 	end
 end
@@ -415,7 +424,7 @@ function ns.BuildOverlay()
 			a:SetSmoothing("IN_OUT")
 			if db.pulse then
 				pulse:Play()
-				ns.KeepPlaying(pulse)
+				ns.KeepPlaying(pulse, host)
 			else
 				b:SetAlpha(0)
 			end
@@ -505,7 +514,7 @@ end
 -- The glow art for a style. art is parent's texture to tint (a GateBar's
 -- art); the proc animation is a child of parent covering anchor (default parent).
 -- No scripts: parent may be a bar the game shows and hides.
-local function GlowArt(parent, art, style, anchor)
+local function GlowArt(parent, art, style, anchor, owner)
 	art:SetTexture(RING)
 	art:SetBlendMode("ADD")
 	if style == "ring" then
@@ -526,7 +535,7 @@ local function GlowArt(parent, art, style, anchor)
 	end
 	if alert.ProcLoop then
 		alert.ProcLoop:Play()
-		ns.KeepPlaying(alert.ProcLoop)
+		ns.KeepPlaying(alert.ProcLoop, owner)
 	end
 end
 
@@ -542,7 +551,7 @@ local function BuildGlowSlot(host, btn, style, w, h)
 		f:SetFrameLevel(host:GetFrameLevel() + 1)
 		local b = GateBar(f, RING)
 		b:SetAllPoints(f)
-		GlowArt(b, b.art, style, f)
+		GlowArt(b, b.art, style, f, host)
 		f:SetApplicationBar(b, { minApplications = ns.MAX, maxApplications = ns.MAX })
 	end)
 end
@@ -771,11 +780,11 @@ end
 -- Each part that can be dragged registers what unlock means for it
 -- (mouse, mover tint, drag handlers); SetUnlocked only runs the list
 ns.unlockers = {}
-function ns.AddUnlocker(fn)
-	ns.unlockers[#ns.unlockers + 1] = fn
+function ns.AddUnlocker(tag, fn)
+	ns.unlockers[#ns.unlockers + 1] = { tag = tag, fn = fn }
 end
 
-ns.AddUnlocker(function(on)
+ns.AddUnlocker("unlock overlay", function(on)
 	local host = ns.overlayHost
 	if host then
 		host:EnableMouse(on)
@@ -784,7 +793,7 @@ ns.AddUnlocker(function(on)
 	end
 end)
 
-ns.AddUnlocker(function(on)
+ns.AddUnlocker("unlock clearcasting", function(on)
 	local cc = ns.ccHost
 	if cc then
 		cc:EnableMouse(on)
@@ -801,12 +810,17 @@ function ns.SetUnlocked(on, quiet)
 		return
 	end
 	ns.unlocked = on or nil
-	for _, fn in ipairs(ns.unlockers) do
-		ns.Run("unlock", fn, on)
+	local failed = {}
+	for _, u in ipairs(ns.unlockers) do
+		if not ns.Run(u.tag, u.fn, on) then
+			failed[#failed + 1] = u.tag:gsub("^unlock ", "")
+		end
 	end
 	ns.UpdateTargetIcons()
 	ns.UpdateVisibility()
-	if not quiet then
+	if #failed > 0 then
+		ns.Print("|cffff6060" .. (on and "unlock" or "lock") .. " failed for: " .. table.concat(failed, ", ") .. "|r")
+	elseif not quiet then
 		ns.Print(on and "unlocked: drag the frames, then /swatch lock." or "locked.")
 	end
 end

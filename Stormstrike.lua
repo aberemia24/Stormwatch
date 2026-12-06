@@ -35,7 +35,7 @@ local function BuildSSGlow(btn, style)
 	g.style = style
 	local art = g:CreateTexture(nil, "ARTWORK")
 	art:SetAllPoints(g)
-	ns.GlowArt(g, art, style)
+	ns.GlowArt(g, art, style, nil, g)
 	g:Hide()
 	return g
 end
