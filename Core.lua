@@ -49,6 +49,7 @@ ns.DEFAULTS = {
 	iconSize = 36,
 	trackPoint = { "CENTER", "UIParent", "CENTER", 0, 60 },
 	trackLayout = "horizontal", -- "horizontal", "vertical" or "separate" (every icon on its own)
+	trackBarLayout = "horizontal", -- last grouped layout, used to place newly separated icons
 	-- icons moved on their own, off the bar (keys of ns.TRACKERS in Tracker.lua)
 	trackFree_flameShock = false,
 	trackFree_stormstrike = false,
@@ -222,7 +223,7 @@ function ns.LearnMaelstrom()
 		ns.Print(("learned this client's Maelstrom Weapon ID (%d); rebuilding."):format(id))
 		-- glow drivers hold the old ID list: drop them so RefreshGlows rebuilds
 		for _, host in pairs(ns.glowHosts or {}) do
-			host:Hide()
+			ns.Abandon(host)
 		end
 		if ns.glowHosts then
 			wipe(ns.glowHosts)

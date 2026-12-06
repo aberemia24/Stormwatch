@@ -90,6 +90,7 @@ end
 -- Bars changed: re-scan out of combat, at most once per 0.2 s
 local queued = false
 function ns.ButtonsChanged()
+	ns.Run("invalidate stormstrike buttons", ns.InvalidateSSGlows)
 	if queued then
 		return
 	end

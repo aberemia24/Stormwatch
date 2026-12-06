@@ -200,6 +200,7 @@ function ns.IsFree(def)
 	return db.trackLayout == "separate" or db["trackFree_" .. def.key] == true
 end
 local IsFree = ns.IsFree
+local movables = {}
 
 -- Drag support for a detached icon (moved on its own while unlocked). Its
 -- position is saved as a point on UIParent, read from where it ends up on
@@ -226,7 +227,7 @@ local function MakeMovable(frame, key)
 	frame.mover:SetPoint("BOTTOMRIGHT", 4, -4)
 	frame.mover:SetColorTexture(0.2, 0.5, 1, 0.25)
 	frame.mover:Hide()
-	ns.movables[#ns.movables + 1] = frame
+	movables[key] = frame
 end
 
 local function MakeStrip()
@@ -244,8 +245,10 @@ local function MakeStrip()
 	end)
 	host:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
-		local a, _, ra, x, y = self:GetPoint()
-		db.trackPoint = { a, "UIParent", ra, x, y }
+		local left, top = self:GetLeft(), self:GetTop()
+		if left and top then
+			db.trackPoint = { "TOPLEFT", "UIParent", "BOTTOMLEFT", left, top }
+		end
 	end)
 	host.mover = host:CreateTexture(nil, "BACKGROUND")
 	host.mover:SetPoint("TOPLEFT", -4, 4)
@@ -450,18 +453,27 @@ function ns.BuildTracker()
 	local db = ns.db
 	ns.ForgetSpellCache() -- fresh answers for a build (spell data may have been missing earlier)
 	ns.Abandon(ns.trackHost) -- detached icons are children too: they go with it
-	ns.trackHost, ns.trackIcons, ns.movables = nil, {}, {}
+	ns.trackHost, ns.trackIcons = nil, {}
+	movables = {}
 	ns.trackKnown = ns.TrackerKnownKey()
 	local host = MakeStrip()
 	ns.trackHost = host
 	local size, gap = db.iconSize, 4
 	local step = size + gap
-	local vertical = db.trackLayout == "vertical"
-	local shown, onBar = {}, 0
+	if db.trackLayout ~= "separate" then
+		db.trackBarLayout = db.trackLayout
+	end
+	local vertical = db.trackBarLayout == "vertical"
+	local shown, occupied, onBar = {}, {}, 0
 	for _, def in ipairs(ns.TRACKERS) do
 		if db[def.opt] and Available(def) then
 			shown[#shown + 1] = def
-			if not IsFree(def) then
+			if IsFree(def) then
+				local p = db.trackPoints[def.key]
+				if type(p) == "table" and p[1] == "CENTER" and p[3] == "BOTTOMLEFT" then
+					occupied[#occupied + 1] = p
+				end
+			else
 				onBar = onBar + 1
 			end
 		end
@@ -474,24 +486,12 @@ function ns.BuildTracker()
 			host:SetSize(length, size)
 		end
 	end
-	-- First place of a detached icon with no saved point: its slot on the bar
-	-- as it would be with every shown icon on it (center, UIParent coordinates;
-	-- the strip is unscaled), so detaching does not move it
-	SizeBar(#shown)
-	local slotX, slotY = {}, {}
+	-- The drag handler saves the compact bar's edge. Older saves used an
+	-- arbitrary anchor, which has to be resolved against the full strip.
+	local point = db.trackPoint
+	local savedEdge = point[1] == "TOPLEFT" and point[2] == "UIParent" and point[3] == "BOTTOMLEFT"
+	SizeBar(savedEdge and onBar or #shown)
 	local left, top = host:GetLeft(), host:GetTop()
-	if left and top then
-		for i = 1, #shown do
-			if vertical then
-				slotX[i], slotY[i] = left + size / 2, top - (i - 1) * step - size / 2
-			else
-				slotX[i], slotY[i] = left + (i - 1) * step + size / 2, top - size / 2
-			end
-		end
-	end
-	-- the bar is sized from the icons left on it (1 px when none), keeping its
-	-- left/top edge so the icons on it stay where they were (trackPoint itself
-	-- changes only when the player drags the bar)
 	if left and top then
 		host:ClearAllPoints()
 		host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
@@ -499,28 +499,60 @@ function ns.BuildTracker()
 	SizeBar(onBar)
 	host.barCount = onBar
 	local n, nextSlot = 0, onBar
-	for i, def in ipairs(shown) do
+	local screenWidth, screenHeight = UIParent:GetSize()
+	local function DetachedSlot(slot)
+		-- Wrap to a neighboring row or column if the bar is at a screen edge.
+		local startX = math.max(0, math.min(left, screenWidth - size))
+		local startY = math.max(size, math.min(top, screenHeight))
+		local length = vertical and startY or screenWidth - startX
+		local slots = math.max(1, math.floor((length - size) / step) + 1)
+		local along = (slot % slots) * step
+		local across = math.floor(slot / slots) * step
+		if vertical then
+			local direction = screenWidth - startX - size >= startX and 1 or -1
+			return startX + direction * across + size / 2, startY - along - size / 2
+		end
+		local direction = screenHeight - startY >= startY - size and 1 or -1
+		return startX + along + size / 2, startY + direction * across - size / 2
+	end
+	local function NextDetachedPoint()
+		-- Start after the compact bar and skip positions already saved for
+		-- other detached icons. Advance once for every candidate tested.
+		while true do
+			local x, y = DetachedSlot(nextSlot)
+			nextSlot = nextSlot + 1
+			local free = true
+			for _, p in ipairs(occupied) do
+				if math.abs(x - (p[4] or 0)) < size and math.abs(y - (p[5] or 0)) < size then
+					free = false
+					break
+				end
+			end
+			if free then
+				return { "CENTER", "UIParent", "BOTTOMLEFT", x, y }
+			end
+		end
+	end
+	for _, def in ipairs(shown) do
 		-- detached icons stay children of the strip (its alpha and Abandon still
 		-- apply) but are anchored to UIParent
 		local holder = CreateFrame("Frame", nil, host)
 		holder:SetSize(size, size)
 		if IsFree(def) then
 			local p = db.trackPoints[def.key]
+			if (type(p) ~= "table" or not p[1]) and left and top then
+				p = NextDetachedPoint()
+				db.trackPoints[def.key] = p
+			end
 			if type(p) == "table" and p[1] then
 				holder:SetPoint(p[1], UIParent, p[3], p[4] or 0, p[5] or 0)
 			else
-				local x, y = slotX[i], slotY[i]
-				if x then
-					-- saved now, so it stays put when the bar moves later
-					p = { "CENTER", "UIParent", "BOTTOMLEFT", x, y }
-					db.trackPoints[def.key] = p
-					holder:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-				elseif vertical then
+				if vertical then
 					holder:SetPoint("TOP", host, "TOP", 0, -nextSlot * step)
 				else
 					holder:SetPoint("LEFT", host, "LEFT", nextSlot * step, 0)
 				end
-				nextSlot = nextSlot + 1 -- several new detached icons don't stack on one spot
+				nextSlot = nextSlot + 1
 			end
 			MakeMovable(holder, def.key)
 		else
@@ -602,11 +634,20 @@ end
 --------------------------------------------------
 local reminder = CreateFrame("Frame", nil, UIParent)
 reminder:SetSize(260, 20)
+reminder:SetMovable(true)
+reminder:RegisterForDrag("LeftButton")
+reminder:SetScript("OnDragStart", function(self)
+	self:StartMoving()
+end)
+reminder:SetScript("OnDragStop", function(self)
+	self:StopMovingOrSizing()
+	local a, _, ra, x, y = self:GetPoint()
+	ns.db.remindPoint = { a, "UIParent", ra, x, y }
+end)
 reminder.text = reminder:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 reminder.text:SetPoint("TOP")
 reminder.text:SetJustifyH("CENTER")
 reminder:Hide()
-ns.reminder = reminder
 
 -- In a PvP match, a boss encounter, a keystone or a restricted map the game hides
 -- aura data from addons (secret values / nil), so "not found" means "can't see".
@@ -841,8 +882,7 @@ function ns.DumpAuras()
 	end
 end
 
--- Unlock for the tracker bar, its detached icons and the reminder text
-ns.AddUnlocker("unlock tracker", function(on)
+ns.AddUnlocker("unlock tracker bar", function(on)
 	local track = ns.trackHost
 	if track then
 		-- with every icon detached the bar is empty: nothing to drag there
@@ -850,21 +890,20 @@ ns.AddUnlocker("unlock tracker", function(on)
 		track:EnableMouse(bar)
 		track.mover:SetShown(bar)
 	end
-	for _, f in ipairs(ns.movables or {}) do
-		f:EnableMouse(on)
-		f.mover:SetShown(on)
-	end
-	local r = ns.reminder
-	if r then
-		r:SetMovable(true)
-		r:EnableMouse(on)
-		r:RegisterForDrag("LeftButton")
-		r:SetScript("OnDragStart", r.StartMoving)
-		r:SetScript("OnDragStop", function(self)
-			self:StopMovingOrSizing()
-			local a, _, ra, x, y = self:GetPoint()
-			ns.db.remindPoint = { a, "UIParent", ra, x, y }
-		end)
-		ns.UpdateReminders() -- shows "drag me" while unlocked
-	end
+end)
+
+for _, def in ipairs(ns.TRACKERS) do
+	local key = def.key
+	ns.AddUnlocker("unlock tracker icon " .. key, function(on)
+		local frame = movables[key]
+		if frame then
+			frame:EnableMouse(on)
+			frame.mover:SetShown(on)
+		end
+	end)
+end
+
+ns.AddUnlocker("unlock reminders", function(on)
+	reminder:EnableMouse(on)
+	ns.UpdateReminders() -- shows "drag me" while unlocked
 end)

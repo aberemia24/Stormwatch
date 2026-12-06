@@ -11,6 +11,7 @@ local _, ns = ...
 ns.ssGlows = {} -- button -> our glow frame (kept apart from ns.glowHosts)
 local ss = { inCombat = false, lastSound = 0 } -- state: "ready", "cd" or nil (unknown)
 local ssFailed = {} -- button -> style that failed, so it is not retried every scan
+local bindingsValid = false
 
 local function StormstrikeName()
 	ns.ssName = ns.ssName or (C_Spell and ns.Get(C_Spell.GetSpellName, ns.SS_ID))
@@ -20,9 +21,20 @@ end
 -- Glows show exactly while Stormstrike is ready in combat (and in the preview)
 function ns.UpdateSSGlows()
 	local db = ns.db
-	local on = (ns.previewing or (db and db.ssAlert and ss.inCombat and ss.state == "ready")) and true or false
+	local preview = not ss.inCombat and ns.previewing
+	local ready = db and db.ssAlert and ss.inCombat and ss.state == "ready"
+	local on = bindingsValid and (preview or ready) or false
 	for _, g in pairs(ns.ssGlows) do
-		g:SetShown(on)
+		g:SetShown(on == true)
+	end
+end
+
+-- A button can change actions during combat. Keep its old glow hidden until
+-- we can safely rescan the bars, even if a cooldown event arrives first.
+function ns.InvalidateSSGlows()
+	if bindingsValid then
+		bindingsValid = false
+		ns.UpdateSSGlows()
 	end
 end
 
@@ -68,6 +80,7 @@ function ns.RefreshSSGlows()
 			end
 		end
 	end
+	bindingsValid = true
 	ns.UpdateSSGlows()
 end
 
