@@ -9,6 +9,7 @@
 --     aura is up.
 -- The game's icon is opaque, so it covers the placeholder exactly while the
 -- aura exists: a "missing" warning that also works in combat.
+-- luacheck: globals LibStub
 local _, ns = ...
 
 ns.TRACKERS = {
@@ -645,9 +646,167 @@ reminder:SetScript("OnDragStop", function(self)
 	ns.db.remindPoint = { a, "UIParent", ra, x, y }
 end)
 reminder.text = reminder:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-reminder.text:SetPoint("TOP")
+reminder.text:SetPoint("CENTER")
 reminder.text:SetJustifyH("CENTER")
 reminder:Hide()
+
+-- Fonts every client has. Fonts other addons share through LibSharedMedia
+-- (ElvUI, for one) are added when that library is loaded; we don't ship it.
+local DEFAULT_FONT = GameFontNormalLarge:GetFont()
+ns.FONTS = {
+	{ key = "default", name = "Game default", file = DEFAULT_FONT },
+	{ key = "arial", name = "Arial Narrow", file = "Fonts\\ARIALN.TTF" },
+	{ key = "morpheus", name = "Morpheus", file = "Fonts\\MORPHEUS.TTF" },
+	{ key = "skurri", name = "Skurri", file = "Fonts\\SKURRI.TTF" },
+}
+
+local function SharedMedia()
+	return LibStub and LibStub("LibSharedMedia-3.0", true)
+end
+
+-- {key, name} pairs for the font dropdown
+function ns.FontChoices()
+	local list, seen = {}, {}
+	for _, f in ipairs(ns.FONTS) do
+		list[#list + 1] = { f.key, f.name }
+		seen[f.name] = true
+	end
+	local lsm = SharedMedia()
+	for _, name in ipairs(lsm and lsm:List("font") or {}) do
+		if not seen[name] then
+			list[#list + 1] = { "lsm:" .. name, name }
+		end
+	end
+	return list
+end
+
+local function FontFile(key)
+	local shared = key:match("^lsm:(.+)$")
+	if shared then
+		local lsm = SharedMedia()
+		return lsm and lsm:Fetch("font", shared, true) or DEFAULT_FONT
+	end
+	for _, f in ipairs(ns.FONTS) do
+		if f.key == key then
+			return f.file
+		end
+	end
+	return DEFAULT_FONT
+end
+
+-- "AARRGGBB" -> r, g, b (0-255)
+local function HexRGB(hex)
+	local r, g, b = tostring(hex):match("(%x%x)(%x%x)(%x%x)$")
+	if not r then
+		return 255, 255, 255
+	end
+	return tonumber(r, 16), tonumber(g, 16), tonumber(b, 16)
+end
+
+-- What the reminder shows: { text, warn } lines (warn = running out, the
+-- second color). white (0-1) blends the colors toward white.
+local remindLines = {}
+local function RemindText(white)
+	local db = ns.db
+	local out = {}
+	for i, line in ipairs(remindLines) do
+		local r, g, b = HexRGB(line.warn and db.remindWarnColor or db.remindColor)
+		r, g, b = r + (255 - r) * white, g + (255 - g) * white, b + (255 - b) * white
+		out[i] = ("|cff%02x%02x%02x%s|r"):format(math.floor(r), math.floor(g), math.floor(b), line.text)
+	end
+	return table.concat(out, "\n")
+end
+
+-- Text effects. wave runs 0 -> 1 -> 0 once per cycle. The text is our own and
+-- only shown out of combat, so a plain OnUpdate can drive it.
+ns.REMIND_EFFECTS = {
+	{ key = "none", name = "None" },
+	{
+		key = "fade",
+		name = "Pulse (fade)",
+		run = function(text, wave)
+			text:SetAlpha(1 - 0.65 * wave)
+		end,
+	},
+	{
+		key = "grow",
+		name = "Pulse (size)",
+		run = function(text, wave)
+			text:SetTextScale(1 + 0.25 * wave)
+		end,
+	},
+	{
+		key = "bounce",
+		name = "Bounce",
+		run = function(text, wave)
+			text:SetPoint("CENTER", 0, 12 * wave)
+		end,
+	},
+	{
+		key = "blink",
+		name = "Blink",
+		run = function(text, wave)
+			text:SetAlpha(wave < 0.5 and 1 or 0.1)
+		end,
+	},
+	{
+		key = "color",
+		name = "Color flash",
+		run = function(text, wave)
+			text:SetText(RemindText(0.8 * wave))
+		end,
+	},
+}
+
+local remindRun -- the chosen effect's run function
+local remindStart = 0
+reminder:SetScript("OnUpdate", function(self)
+	if remindRun then
+		local phase = (GetTime() - remindStart) * ns.db.remindSpeed
+		remindRun(self.text, (1 - math.cos(phase * 2 * math.pi)) / 2)
+	end
+end)
+
+-- Show these lines. Called every 2 s and on many events: an unchanged text is
+-- left alone, so the running effect does not jump.
+local remindShown
+local function ShowReminder(lines)
+	remindLines = lines
+	local text = RemindText(0)
+	if text ~= remindShown then
+		remindShown = text
+		local fs = reminder.text
+		fs:SetTextScale(1)
+		fs:SetText(text)
+		-- the frame is what the player drags: keep it as big as the text
+		reminder:SetSize(math.max(fs:GetStringWidth(), 40), math.max(fs:GetStringHeight(), 20))
+	end
+	reminder:Show()
+end
+
+-- Font, size, outline and effect from the settings
+function ns.StyleReminder()
+	local db = ns.db
+	local fs = reminder.text
+	local flags = db.remindOutline ~= "NONE" and db.remindOutline or ""
+	local ok, set = pcall(fs.SetFont, fs, FontFile(db.remindFont), db.remindSize, flags)
+	if not ok or set == false then
+		-- a font file that is gone or broken
+		fs:SetFont(DEFAULT_FONT, db.remindSize, flags)
+	end
+	-- undo what the previous effect left behind
+	fs:SetAlpha(1)
+	fs:SetTextScale(1)
+	fs:SetPoint("CENTER", 0, 0)
+	remindRun = nil
+	for _, e in ipairs(ns.REMIND_EFFECTS) do
+		if e.key == db.remindEffect then
+			remindRun = e.run
+		end
+	end
+	remindStart = GetTime()
+	remindShown = nil -- new size or colors: lay the text out again
+end
 
 -- In a PvP match, a boss encounter, a keystone or a restricted map the game hides
 -- aura data from addons (secret values / nil), so "not found" means "can't see".
@@ -728,14 +887,40 @@ function ns.QueueReminders()
 	end)
 end
 
+-- A text setting changed: show both kinds of line for a few seconds, above the
+-- settings window, so the choice can be seen while picking it
+local remindSample
+function ns.SampleReminder()
+	ns.StyleReminder()
+	if not InCombatLockdown() then
+		local token = {}
+		remindSample = token
+		reminder:SetFrameStrata("TOOLTIP")
+		C_Timer.After(5, function()
+			if remindSample == token then
+				remindSample = nil
+				reminder:SetFrameStrata("MEDIUM")
+				ns.Run("reminders", ns.UpdateReminders)
+			end
+		end)
+	end
+	ns.UpdateReminders()
+end
+
 function ns.UpdateReminders()
 	local db = ns.db
 	if not (db and ns.active) then
 		return
 	end
+	if remindSample and not InCombatLockdown() then
+		ShowReminder({
+			{ text = ShieldName() .. " missing" },
+			{ text = ("Main hand: imbue %s left"):format(FormatTime(db.imbueWarn * 60 - 1)), warn = true },
+		})
+		return
+	end
 	if ns.unlocked and not InCombatLockdown() then
-		reminder.text:SetText("Reminders (drag me)")
-		reminder:Show()
+		ShowReminder({ { text = "Reminders (drag me)" } })
 		return
 	end
 	if not db.reminders or InCombatLockdown() or UnitIsDeadOrGhost("player") or ns.Traveling() or AurasHidden() then
@@ -744,7 +929,7 @@ function ns.UpdateReminders()
 	end
 	local lines = {}
 	if AnyKnown(SHIELDS) and PlayerHasAny(ns.TRACKER.shield.ids) == false then
-		lines[#lines + 1] = "|cffff6060" .. ShieldName() .. " missing|r"
+		lines[#lines + 1] = { text = ShieldName() .. " missing" }
 	end
 	if AnyKnown(IMBUES) then
 		local slots = { { Enum.WeaponSlot and Enum.WeaponSlot.MainHand or 0, "Main hand" } }
@@ -754,24 +939,24 @@ function ns.UpdateReminders()
 		for _, s in ipairs(slots) do
 			local has, left = Imbue(s[1])
 			if has == false then
-				lines[#lines + 1] = "|cffff6060" .. s[2] .. ": weapon imbue missing|r"
+				lines[#lines + 1] = { text = s[2] .. ": weapon imbue missing" }
 			elseif has and left > 0 and left < db.imbueWarn * 60 then
-				lines[#lines + 1] = ("|cffffd100%s: imbue %s left|r"):format(s[2], FormatTime(left))
+				lines[#lines + 1] = { text = ("%s: imbue %s left"):format(s[2], FormatTime(left)), warn = true }
 			end
 		end
 	end
 	if ns.previewing and #lines == 0 then
-		lines[1] = "|cffff6060" .. ShieldName() .. " missing|r (preview)"
+		lines[1] = { text = ShieldName() .. " missing (preview)" }
 	end
 	if #lines > 0 then
-		reminder.text:SetText(table.concat(lines, "\n"))
-		reminder:Show()
+		ShowReminder(lines)
 	else
 		reminder:Hide()
 	end
 end
 
 function ns.PlaceReminder()
+	ns.StyleReminder()
 	local p = ns.db.remindPoint
 	reminder:ClearAllPoints()
 	reminder:SetPoint(p[1], p[2] or "UIParent", p[3], p[4], p[5])

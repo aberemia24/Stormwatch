@@ -81,12 +81,29 @@ function ns.BuildOptions()
 		s:SetValueChangedCallback(onChange or OnChange)
 		local function Options()
 			local c = Settings.CreateControlTextContainer()
-			for _, ch in ipairs(choices) do
+			for _, ch in ipairs(type(choices) == "function" and choices() or choices) do
 				c:Add(ch[1], ch[2])
 			end
 			return c:GetData()
 		end
 		Settings.CreateDropdown(category, s, Options, tip)
+	end
+
+	local function Color(key, name, tip, onChange)
+		if not Settings.CreateColorSwatch then
+			return
+		end
+		local s = Settings.RegisterAddOnSetting(
+			category,
+			"Stormwatch_" .. key,
+			key,
+			db,
+			Settings.VarType.String,
+			name,
+			ns.DEFAULTS[key]
+		)
+		s:SetValueChangedCallback(onChange or OnChange)
+		Settings.CreateColorSwatch(category, s, tip)
 	end
 
 	Button(
@@ -201,6 +218,32 @@ function ns.BuildOptions()
 		Reminders
 	)
 	Slider("imbueWarn", "Warn when the imbue has less than", 1, 15, 1, "%d min", nil, Reminders)
+	-- every text setting shows a sample for a few seconds
+	local function Sample()
+		ns.Run("reminder sample", ns.SampleReminder)
+	end
+	Button("Reminder text", "Show a sample", Sample, "Shows the reminder text for 5 seconds. Out of combat only.")
+	Slider("remindSize", "Text size", 12, 64, 1, "%d", nil, Sample)
+	Dropdown(
+		"remindFont",
+		"Font",
+		ns.FontChoices,
+		"Fonts from ElvUI and other addons that share theirs are listed too.",
+		Sample
+	)
+	Dropdown("remindOutline", "Outline", {
+		{ "NONE", "None" },
+		{ "OUTLINE", "Thin" },
+		{ "THICKOUTLINE", "Thick" },
+	}, nil, Sample)
+	Color("remindColor", "Color: missing", "A shield or weapon imbue is missing.", Sample)
+	Color("remindWarnColor", "Color: running out", "A weapon imbue is about to run out.", Sample)
+	local effects = {}
+	for _, e in ipairs(ns.REMIND_EFFECTS) do
+		effects[#effects + 1] = { e.key, e.name }
+	end
+	Dropdown("remindEffect", "Text effect", effects, nil, Sample)
+	Slider("remindSpeed", "Effect speed", 0.25, 2, 0.25, "%.2f per second", nil, Sample)
 
 	Settings.RegisterAddOnCategory(category)
 end

@@ -66,6 +66,13 @@ ns.DEFAULTS = {
 	reminders = true,
 	imbueWarn = 5, -- minutes
 	remindPoint = { "CENTER", "UIParent", "CENTER", 0, 240 },
+	remindSize = 24, -- font height
+	remindFont = "default", -- key of an ns.FONTS entry, or "lsm:<name>" (LibSharedMedia)
+	remindOutline = "OUTLINE", -- "NONE", "OUTLINE" or "THICKOUTLINE"
+	remindColor = "ffff6060", -- something is missing (AARRGGBB, as the color swatch saves it)
+	remindWarnColor = "ffffd100", -- something is running out
+	remindEffect = "fade", -- key of an ns.REMIND_EFFECTS entry (Tracker.lua)
+	remindSpeed = 1, -- effect cycles per second
 	expireAlert = true, -- tracker icons grow and pulse while running out, pop when gone
 	minimapIcon = true,
 }
