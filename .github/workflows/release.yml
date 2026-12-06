@@ -1,6 +1,7 @@
 # Push a tag like v1.0.1 and this builds the zip, attaches it to a GitHub release
 # and uploads it to CurseForge (needs the CF_API_KEY repository secret and
-# "## X-Curse-Project-ID" in Stormwatch.toc).
+# "## X-Curse-Project-ID" in Stormwatch.toc) and to Wago (needs the
+# WAGO_API_TOKEN secret and "## X-Wago-ID"; skipped while either is missing).
 name: Release
 
 on:
@@ -16,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
       GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
