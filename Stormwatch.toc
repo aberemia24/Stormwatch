@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: |cff3fa9ffStormwatch|r
-## Notes: Maelstrom Weapon for Enhancement Shamans on WoW Forever: retail-style overlay that builds per stack, Lightning Bolt glow at 5, duration bar, 5-stack sound and a Clearcasting alert. Driven by the game's aura container, so no Cooldown Manager setup.
+## Notes: Enhancement Shaman helper for WoW Forever that works in combat: Maelstrom Weapon overlay and Lightning Bolt glow, Stormstrike ready glow, tracker icons for Flame Shock, Stormstrike, shields and talent procs, Clearcasting alert and pre-pull reminders.
 ## Author: Ere
 ## Version: @project-version@
 ## Category: Class
@@ -17,6 +17,7 @@ Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Core.lua
 Buttons.lua
 Native.lua
+Stormstrike.lua
 Tracker.lua
 Options.lua
 Minimap.lua

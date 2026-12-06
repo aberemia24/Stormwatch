@@ -575,7 +575,8 @@ local function BuildGlow(btn)
 	return host
 end
 
-local RefreshSSGlows -- Stormstrike glows, below
+-- shared with the Stormstrike glow (Stormstrike.lua)
+ns.GlowArt, ns.GlowSize, ns.ButtonSize = GlowArt, GlowSize, ButtonSize
 
 -- Out of combat only: (re)attach glows to the buttons that hold Lightning Bolt
 local glowFailed = {} -- button -> style that failed, so it is not retried every scan
@@ -605,216 +606,10 @@ function ns.RefreshGlows()
 			end
 		end
 	end
-	ns.Run("stormstrike glows", RefreshSSGlows)
-end
-
---------------------------------------------------
--- STORMSTRIKE READY ALERT
---------------------------------------------------
--- No aura says "Stormstrike is ready", so this glow can't be game-driven: it
--- is our own plain frame on each Stormstrike button (same art and style as
--- the Lightning Bolt glow), shown and hidden from the cooldown flags that
--- C_Spell.GetSpellCooldown keeps readable in combat (isActive, isOnGCD).
--- Start time and duration are secret, so there are no cooldown numbers.
--- It does not depend on the 5-stack sound or the Lightning Bolt glow settings.
-ns.ssGlows = {} -- button -> our glow frame (kept apart from ns.glowHosts)
-local ss = { inCombat = false, lastSound = 0 } -- state: "ready", "cd" or nil (unknown)
-local ssFailed = {} -- button -> style that failed, so it is not retried every scan
-
-local function StormstrikeName()
-	ns.ssName = ns.ssName or (C_Spell and ns.Get(C_Spell.GetSpellName, ns.SS_ID))
-	return ns.ssName
-end
-
--- Glows show exactly while Stormstrike is ready in combat (and in the preview)
-function ns.UpdateSSGlows()
-	local db = ns.db
-	local on = (ns.previewing or (db and db.ssAlert and ss.inCombat and ss.state == "ready")) and true or false
-	for _, g in pairs(ns.ssGlows) do
-		g:SetShown(on)
+	if ns.RefreshSSGlows then
+		ns.Run("stormstrike glows", ns.RefreshSSGlows)
 	end
 end
-
-local function BuildSSGlow(btn, style)
-	local w, h = ButtonSize(btn)
-	local g = CreateFrame("Frame", nil, btn)
-	g:SetSize(GlowSize(style, w, h))
-	g:SetPoint("CENTER", btn, "CENTER")
-	g:SetFrameLevel(btn:GetFrameLevel() + 8)
-	g.style = style
-	local art = g:CreateTexture(nil, "ARTWORK")
-	art:SetAllPoints(g)
-	GlowArt(g, art, style)
-	g:Hide()
-	return g
-end
-
--- Out of combat only (from RefreshGlows): glows on the buttons that hold Stormstrike
-function RefreshSSGlows()
-	local db = ns.db
-	local style = db.glowStyle
-	local list = db.ssAlert and ns.FindSpellButtons(StormstrikeName()) or {}
-	ns.ssGlowCount = #list
-	local want = {}
-	for _, btn in ipairs(list) do
-		want[btn] = true
-	end
-	for btn, g in pairs(ns.ssGlows) do
-		if not want[btn] or g.style ~= style then
-			ns.Abandon(g)
-			ns.ssGlows[btn] = nil
-		end
-	end
-	for _, btn in ipairs(list) do
-		if not ns.ssGlows[btn] and ssFailed[btn] ~= style then
-			local ok, g = pcall(BuildSSGlow, btn, style)
-			if ok then
-				ns.ssGlows[btn] = g
-				ssFailed[btn] = nil
-			else
-				ssFailed[btn] = style
-				ns.Run("stormstrike glow", error, g)
-			end
-		end
-	end
-	ns.UpdateSSGlows()
-end
-
--- The Stormstrike spell ID to read, or false when it is not known. Stormstrike
--- is a talent, and talents only answer C_SpellBook.IsSpellKnown (not the
--- name lookup); can't tell (no API, error, secret) counts as known.
-local function StormstrikeSpell()
-	local name = StormstrikeName()
-	if name and C_Spell then
-		local ok, info = pcall(C_Spell.GetSpellInfo, name)
-		if ok and type(info) == "table" and not ns.Secret(info) then
-			local id = info.spellID
-			return (type(id) == "number" and not ns.Secret(id)) and id or ns.SS_ID
-		end
-	end
-	local isKnown = C_SpellBook and C_SpellBook.IsSpellKnown
-	if not isKnown then
-		return ns.SS_ID
-	end
-	local ok, v = pcall(isKnown, ns.SS_ID)
-	if not ok or ns.Secret(v) or v ~= false then
-		return ns.SS_ID
-	end
-	return false
-end
-
--- "ready", "cd", or nil when the flags don't tell (only the GCD, nil, secret).
--- isOnGCD is only trustworthy inside SPELL_UPDATE_COOLDOWN (API docs), so
--- elsewhere only "ready" (isActive false) is read.
-local function ReadStormstrike(trustGCD)
-	if ss.known == nil then
-		ss.known = StormstrikeSpell()
-	end
-	if not (ss.known and C_Spell) then
-		return nil
-	end
-	local ok, cd = pcall(C_Spell.GetSpellCooldown, ss.known)
-	if not ok or ns.Secret(cd) or type(cd) ~= "table" then
-		return nil
-	end
-	local active, gcd = cd.isActive, cd.isOnGCD
-	if ns.Secret(active) or ns.Secret(gcd) then
-		return nil
-	end
-	if active == false then
-		return "ready"
-	end
-	if trustGCD and active == true and gcd == false then
-		return "cd"
-	end
-	-- on cooldown, but not sure it is a real one (isOnGCD nil): unknown
-	if trustGCD and active == true and gcd == nil then
-		return "unknown"
-	end
-	return nil
-end
-
--- Its own throttle: a 5-stack sound at the same moment does not silence it
-local function PlayStormstrikeSound()
-	local db = ns.db
-	local now = GetTime()
-	if not db.ssSound or now - ss.lastSound < 1 then
-		return
-	end
-	ss.lastSound = now
-	ns.Count(ns.PlaySoundEntry(db.ssSoundName) and "ssSoundPlayed" or "ssSoundFailed")
-end
-
-local function UpdateStormstrike(trustGCD)
-	local db = ns.db
-	if not (ss.inCombat and db and (db.ssAlert or db.ssSound)) then
-		ss.state = nil
-	else
-		local new = ReadStormstrike(trustGCD)
-		if new == "unknown" then
-			-- not ready any more: glow off, and no sound when it ends
-			if ss.state == "ready" then
-				ss.state = nil
-			end
-		elseif new then
-			-- only a real cooldown ending is "ready again", not the first read
-			if new == "ready" and ss.state == "cd" then
-				PlayStormstrikeSound()
-			end
-			ss.state = new
-		end
-	end
-	ns.UpdateSSGlows()
-end
-
-local ssFrame = CreateFrame("Frame")
-ssFrame:RegisterEvent("PLAYER_LOGIN")
-ssFrame:SetScript("OnEvent", function(self, event)
-	if event == "PLAYER_LOGIN" then
-		self:UnregisterEvent("PLAYER_LOGIN")
-		if not ns.IsShaman() then
-			self:SetScript("OnUpdate", nil)
-			return
-		end
-		self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
-		self:RegisterEvent("PLAYER_REGEN_DISABLED")
-		self:RegisterEvent("PLAYER_REGEN_ENABLED")
-		self:RegisterEvent("SPELLS_CHANGED")
-		ss.inCombat = InCombatLockdown()
-		return
-	end
-	if event == "PLAYER_REGEN_DISABLED" then
-		-- a new fight: forget the last one's state, read it fresh
-		ss.inCombat, ss.state = true, nil
-		ss.known = nil
-		ns.Run("stormstrike", UpdateStormstrike, false)
-	elseif event == "PLAYER_REGEN_ENABLED" then
-		ss.inCombat, ss.state = false, nil
-		ns.Run("stormstrike", ns.UpdateSSGlows)
-	elseif event == "SPELL_UPDATE_COOLDOWN" then
-		if ss.inCombat then
-			ns.Run("stormstrike", UpdateStormstrike, true)
-		end
-	elseif event == "SPELLS_CHANGED" then
-		ss.known = nil
-	end
-end)
-
--- The cooldown can end without a SPELL_UPDATE_COOLDOWN, and a fight that
--- starts on a GCD leaves the state unknown: poll for "ready" in combat
--- (isActive only, readable outside the event too; unknown -> ready is silent)
-ssFrame.t = 0
-ssFrame:SetScript("OnUpdate", function(self, elapsed)
-	self.t = self.t + elapsed
-	if self.t < 0.1 then
-		return
-	end
-	self.t = 0
-	local db = ns.db
-	if ss.inCombat and ss.state ~= "ready" and db and (db.ssAlert or db.ssSound) then
-		ns.Run("stormstrike", UpdateStormstrike, false)
-	end
-end)
 
 --------------------------------------------------
 -- CLEARCASTING
@@ -973,29 +768,23 @@ function ns.ReapplyModes()
 	end
 end
 
-function ns.SetUnlocked(on, quiet)
-	if InCombatLockdown() then
-		ns.Print("not in combat.")
-		return
-	end
-	ns.unlocked = on or nil
+-- Each part that can be dragged registers what unlock means for it
+-- (mouse, mover tint, drag handlers); SetUnlocked only runs the list
+ns.unlockers = {}
+function ns.AddUnlocker(fn)
+	ns.unlockers[#ns.unlockers + 1] = fn
+end
+
+ns.AddUnlocker(function(on)
 	local host = ns.overlayHost
 	if host then
 		host:EnableMouse(on)
 		host.mover:SetShown(on)
 		host.preview:SetShown(on)
 	end
-	local track = ns.trackHost
-	if track then
-		-- with every icon detached the bar is empty: nothing to drag there
-		local bar = on and (track.barCount or 0) > 0
-		track:EnableMouse(bar)
-		track.mover:SetShown(bar)
-	end
-	for _, f in ipairs(ns.movables or {}) do
-		f:EnableMouse(on)
-		f.mover:SetShown(on)
-	end
+end)
+
+ns.AddUnlocker(function(on)
 	local cc = ns.ccHost
 	if cc then
 		cc:EnableMouse(on)
@@ -1004,18 +793,16 @@ function ns.SetUnlocked(on, quiet)
 			t:SetShown(on or ns.previewing)
 		end
 	end
-	local r = ns.reminder
-	if r then
-		r:SetMovable(true)
-		r:EnableMouse(on)
-		r:RegisterForDrag("LeftButton")
-		r:SetScript("OnDragStart", r.StartMoving)
-		r:SetScript("OnDragStop", function(self)
-			self:StopMovingOrSizing()
-			local a, _, ra, x, y = self:GetPoint()
-			ns.db.remindPoint = { a, "UIParent", ra, x, y }
-		end)
-		ns.UpdateReminders() -- shows "drag me" while unlocked
+end)
+
+function ns.SetUnlocked(on, quiet)
+	if InCombatLockdown() then
+		ns.Print("not in combat.")
+		return
+	end
+	ns.unlocked = on or nil
+	for _, fn in ipairs(ns.unlockers) do
+		ns.Run("unlock", fn, on)
 	end
 	ns.UpdateTargetIcons()
 	ns.UpdateVisibility()

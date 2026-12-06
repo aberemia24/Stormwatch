@@ -840,3 +840,31 @@ function ns.DumpAuras()
 		end
 	end
 end
+
+-- Unlock for the tracker bar, its detached icons and the reminder text
+ns.AddUnlocker(function(on)
+	local track = ns.trackHost
+	if track then
+		-- with every icon detached the bar is empty: nothing to drag there
+		local bar = on and (track.barCount or 0) > 0
+		track:EnableMouse(bar)
+		track.mover:SetShown(bar)
+	end
+	for _, f in ipairs(ns.movables or {}) do
+		f:EnableMouse(on)
+		f.mover:SetShown(on)
+	end
+	local r = ns.reminder
+	if r then
+		r:SetMovable(true)
+		r:EnableMouse(on)
+		r:RegisterForDrag("LeftButton")
+		r:SetScript("OnDragStart", r.StartMoving)
+		r:SetScript("OnDragStop", function(self)
+			self:StopMovingOrSizing()
+			local a, _, ra, x, y = self:GetPoint()
+			ns.db.remindPoint = { a, "UIParent", ra, x, y }
+		end)
+		ns.UpdateReminders() -- shows "drag me" while unlocked
+	end
+end)
