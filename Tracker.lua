@@ -489,7 +489,13 @@ function ns.BuildTracker()
 			end
 		end
 	end
-	-- the bar is sized from the icons left on it (1 px when none)
+	-- the bar is sized from the icons left on it (1 px when none), keeping its
+	-- left/top edge so the icons on it stay where they were (trackPoint itself
+	-- changes only when the player drags the bar)
+	if left and top then
+		host:ClearAllPoints()
+		host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+	end
 	SizeBar(onBar)
 	host.barCount = onBar
 	local n, nextSlot = 0, onBar

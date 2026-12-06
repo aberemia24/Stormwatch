@@ -611,7 +611,8 @@ end
 
 -- Glows show exactly while Stormstrike is ready in combat (and in the preview)
 function ns.UpdateSSGlows()
-	local on = (ns.previewing or (ss.inCombat and ss.state == "ready")) and true or false
+	local db = ns.db
+	local on = (ns.previewing or (db and db.ssAlert and ss.inCombat and ss.state == "ready")) and true or false
 	for _, g in pairs(ns.ssGlows) do
 		g:SetShown(on)
 	end
@@ -709,6 +710,10 @@ local function ReadStormstrike(trustGCD)
 	if trustGCD and active == true and gcd == false then
 		return "cd"
 	end
+	-- on cooldown, but not sure it is a real one (isOnGCD nil): unknown
+	if trustGCD and active == true and gcd == nil then
+		return "unknown"
+	end
 	return nil
 end
 
@@ -729,7 +734,12 @@ local function UpdateStormstrike(trustGCD)
 		ss.state = nil
 	else
 		local new = ReadStormstrike(trustGCD)
-		if new then
+		if new == "unknown" then
+			-- not ready any more: glow off, and no sound when it ends
+			if ss.state == "ready" then
+				ss.state = nil
+			end
+		elseif new then
 			-- only a real cooldown ending is "ready again", not the first read
 			if new == "ready" and ss.state == "cd" then
 				PlayStormstrikeSound()
@@ -746,6 +756,7 @@ ssFrame:SetScript("OnEvent", function(self, event)
 	if event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
 		if not ns.IsShaman() then
+			self:SetScript("OnUpdate", nil)
 			return
 		end
 		self:RegisterEvent("SPELL_UPDATE_COOLDOWN")
