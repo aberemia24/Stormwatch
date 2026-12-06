@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+
+- The pre-pull reminder text ("Lightning Shield missing" and so on) is now bigger, outlined and pulses, so
+  it is harder to overlook. This also applies to existing setups; set the effect to "None" for still text.
+- New settings for that text under Reminders: size, font, outline, effect (two kinds of pulse, bounce, blink,
+  color flash) and effect speed, and separate colors for "missing" and "running out".
+- Fonts from ElvUI and other addons that share theirs are in the font list too.
+- Changing one of these settings shows a sample of the text for 5 seconds.
+
 ## 1.2.1
 
 - A tracker icon you move off the bar now starts right after the bar instead of on top of other icons,
