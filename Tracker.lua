@@ -634,31 +634,45 @@ end
 -- PRE-PULL REMINDERS (out of combat)
 --------------------------------------------------
 local reminder = CreateFrame("Frame", nil, UIParent)
-reminder:SetSize(260, 20)
 reminder:SetMovable(true)
+reminder:SetClampedToScreen(true)
 reminder:RegisterForDrag("LeftButton")
 reminder:SetScript("OnDragStart", function(self)
 	self:StartMoving()
 end)
+-- The frame takes the size of its text, so it hangs from the middle of its top
+-- edge: longer or extra lines then grow evenly to the sides and downward
+local function HangReminder()
+	local x, top = reminder:GetCenter(), reminder:GetTop()
+	if x and top then
+		reminder:ClearAllPoints()
+		reminder:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, top)
+		return x, top
+	end
+end
 reminder:SetScript("OnDragStop", function(self)
 	self:StopMovingOrSizing()
-	local a, _, ra, x, y = self:GetPoint()
-	ns.db.remindPoint = { a, "UIParent", ra, x, y }
+	local x, top = HangReminder()
+	if x then
+		ns.db.remindPoint = { "TOP", "UIParent", "BOTTOMLEFT", x, top }
+	end
 end)
 reminder.text = reminder:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 reminder.text:SetPoint("CENTER")
 reminder.text:SetJustifyH("CENTER")
 reminder:Hide()
 
--- Fonts every client has. Fonts other addons share through LibSharedMedia
+-- The game's own fonts. Fonts other addons share through LibSharedMedia
 -- (ElvUI, for one) are added when that library is loaded; we don't ship it.
+-- The _CYR files hold Latin and Cyrillic; none of the three has Korean or
+-- Chinese letters, and spell names are localized, so those clients skip them.
 local DEFAULT_FONT = GameFontNormalLarge:GetFont()
-ns.FONTS = {
-	{ key = "default", name = "Game default", file = DEFAULT_FONT },
-	{ key = "arial", name = "Arial Narrow", file = "Fonts\\ARIALN.TTF" },
-	{ key = "morpheus", name = "Morpheus", file = "Fonts\\MORPHEUS.TTF" },
-	{ key = "skurri", name = "Skurri", file = "Fonts\\SKURRI.TTF" },
-}
+ns.FONTS = { { key = "default", name = "Game default", file = DEFAULT_FONT } }
+if not ({ koKR = true, zhCN = true, zhTW = true })[GetLocale()] then
+	ns.FONTS[2] = { key = "arial", name = "Arial Narrow", file = "Fonts\\ARIALN.TTF" }
+	ns.FONTS[3] = { key = "morpheus", name = "Morpheus", file = "Fonts\\MORPHEUS_CYR.TTF" }
+	ns.FONTS[4] = { key = "skurri", name = "Skurri", file = "Fonts\\SKURRI_CYR.TTF" }
+end
 
 local function SharedMedia()
 	return LibStub and LibStub("LibSharedMedia-3.0", true)
@@ -760,10 +774,24 @@ ns.REMIND_EFFECTS = {
 
 local remindRun -- the chosen effect's run function
 local remindStart = 0
+local remindSample -- set while a settings sample shows
+
+-- Undo what an effect left on the text
+local function StillText()
+	local fs = reminder.text
+	fs:SetAlpha(1)
+	fs:SetTextScale(1)
+	fs:SetPoint("CENTER", 0, 0)
+end
+
 reminder:SetScript("OnUpdate", function(self)
-	if remindRun then
-		local phase = (GetTime() - remindStart) * ns.db.remindSpeed
-		remindRun(self.text, (1 - math.cos(phase * 2 * math.pi)) / 2)
+	-- the "drag me" label holds still
+	if not remindRun or (ns.unlocked and not remindSample) then
+		return
+	end
+	local phase = (GetTime() - remindStart) * ns.db.remindSpeed
+	if not ns.Run("reminder effect", remindRun, self.text, (1 - math.cos(phase * 2 * math.pi)) / 2) then
+		remindRun = nil -- reported once; don't fail on every frame
 	end
 end)
 
@@ -794,17 +822,18 @@ function ns.StyleReminder()
 		-- a font file that is gone or broken
 		fs:SetFont(DEFAULT_FONT, db.remindSize, flags)
 	end
-	-- undo what the previous effect left behind
-	fs:SetAlpha(1)
-	fs:SetTextScale(1)
-	fs:SetPoint("CENTER", 0, 0)
-	remindRun = nil
+	StillText()
+	local run
 	for _, e in ipairs(ns.REMIND_EFFECTS) do
 		if e.key == db.remindEffect then
-			remindRun = e.run
+			run = e.run
 		end
 	end
-	remindStart = GetTime()
+	-- only a new effect starts over: dragging a slider or a color, or a
+	-- rebuild, keeps the running one going
+	if run ~= remindRun then
+		remindRun, remindStart = run, GetTime()
+	end
 	remindShown = nil -- new size or colors: lay the text out again
 end
 
@@ -889,7 +918,6 @@ end
 
 -- A text setting changed: show both kinds of line for a few seconds, above the
 -- settings window, so the choice can be seen while picking it
-local remindSample
 function ns.SampleReminder()
 	ns.StyleReminder()
 	if not InCombatLockdown() then
@@ -920,6 +948,7 @@ function ns.UpdateReminders()
 		return
 	end
 	if ns.unlocked and not InCombatLockdown() then
+		StillText()
 		ShowReminder({ { text = "Reminders (drag me)" } })
 		return
 	end
@@ -958,8 +987,12 @@ end
 function ns.PlaceReminder()
 	ns.StyleReminder()
 	local p = ns.db.remindPoint
+	-- the default and points saved up to 1.2 belong to a fixed 260 x 20 frame
+	-- with the text at its top: place that, then hang the text from the same spot
+	reminder:SetSize(260, 20)
 	reminder:ClearAllPoints()
 	reminder:SetPoint(p[1], p[2] or "UIParent", p[3], p[4], p[5])
+	HangReminder()
 end
 
 --------------------------------------------------

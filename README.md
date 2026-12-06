@@ -33,7 +33,7 @@ with alerts you can't miss.
 | **Your layout** | Tracker icons in a row or a column, or move any icon (or all of them) on its own. |
 | **Stays out of the way** | Tracker icons and the "shield missing" reminder hide while you are dead, on a flight path or flying. |
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
-| **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. |
+| **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. Choose the text's size, font, outline, colors and effect (pulse, bounce, blink and more). |
 
 It works **in combat**, including the parts the game normally hides from addons:
 Stormwatch hands the display to the game's own aura frames, so nothing has to be read or guessed.

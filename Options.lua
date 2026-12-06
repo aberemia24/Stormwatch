@@ -222,7 +222,13 @@ function ns.BuildOptions()
 	local function Sample()
 		ns.Run("reminder sample", ns.SampleReminder)
 	end
-	Button("Reminder text", "Show a sample", Sample, "Shows the reminder text for 5 seconds. Out of combat only.")
+	Button("Reminder text", "Show a sample", function()
+		if InCombatLockdown() then
+			ns.Print("the sample works out of combat.")
+			return
+		end
+		Sample()
+	end, "Shows the reminder text for 5 seconds. Out of combat only.")
 	Slider("remindSize", "Text size", 12, 64, 1, "%d", nil, Sample)
 	Dropdown(
 		"remindFont",
