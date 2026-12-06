@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- Stormstrike ready alert: in combat, your Stormstrike buttons glow while it is off cooldown, in the same
+  style as the Lightning Bolt glow, and a sound plays when it comes back. Both can be turned off.
+- Four new alert sounds, louder and longer than the game's. The 5-stack alert and the Stormstrike alert
+  each have their own sound. Your current 5-stack sound is kept; pick a new one under Sound.
+- Tracker layout: a row, a column, or every icon on its own. Any single icon can also be moved apart
+  from the bar ("Move ... separately"). Unlock the frames to drag them.
+- Changing settings many times in one session no longer leaves old animations running in the background.
+
 ## 1.1.0
 
 - New tracker icons for Flurry (with its charges) and Improved Stormstrike. They show only if you have

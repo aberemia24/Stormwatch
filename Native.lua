@@ -48,6 +48,7 @@ function ns.Abandon(host)
 		return
 	end
 	host:Hide()
+	ns.ForgetAnimations(host)
 	for c in pairs(ns.liveContainers) do
 		local p = c
 		for _ = 1, 4 do
@@ -253,10 +254,26 @@ end
 -- hides them with a secret value, and StatusBar:SetShown refuses secrets on a
 -- frame with script handlers (the bar then never appears). So animations that
 -- must restart on show are kept alive from here, outside the secret frames.
--- (Groups of abandoned layers stay listed; they are hidden, so this is cheap.)
 local keepAlive = {}
 function ns.KeepPlaying(group)
 	keepAlive[#keepAlive + 1] = group
+end
+
+-- Drop the kept-alive groups that live under a retired host (ns.Abandon),
+-- so the list does not grow with every rebuild
+function ns.ForgetAnimations(host)
+	for i = #keepAlive, 1, -1 do
+		local ok, p = pcall(keepAlive[i].GetParent, keepAlive[i])
+		for _ = 1, 8 do
+			if not ok or p == nil or p == host then
+				break
+			end
+			ok, p = pcall(p.GetParent, p)
+		end
+		if ok and p == host then
+			table.remove(keepAlive, i)
+		end
+	end
 end
 local keeper = CreateFrame("Frame")
 keeper.t = 0
@@ -644,7 +661,7 @@ function RefreshSSGlows()
 	end
 	for btn, g in pairs(ns.ssGlows) do
 		if not want[btn] or g.style ~= style then
-			g:Hide()
+			ns.Abandon(g)
 			ns.ssGlows[btn] = nil
 		end
 	end

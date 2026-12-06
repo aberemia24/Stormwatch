@@ -5,8 +5,8 @@
 <h1 align="center">Stormwatch</h1>
 
 <p align="center">
-  <b>Maelstrom Weapon, the way it should look.</b><br>
-  An Enhancement Shaman addon for <b>World of Warcraft: Forever</b>.
+  <b>Everything an Enhancement Shaman watches, in one place.</b><br>
+  For <b>World of Warcraft: Forever</b>. Works in combat.
 </p>
 
 <p align="center">
@@ -19,15 +19,18 @@
 
 ## What it does
 
-You build Maelstrom Weapon stacks. At 5 stacks your next Lightning Bolt is instant and free.
-Stormwatch makes that impossible to miss.
+Enhancement asks you to watch a lot at once: Maelstrom Weapon stacks, Stormstrike's cooldown,
+Flame Shock on your target, your shield charges, Flurry. Stormwatch puts all of it where you look,
+with alerts you can't miss.
 
 | Feature | What you get |
 |---|---|
 | **Stack overlay** | A retail-style image above your character that fills in with every stack. |
-| **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. |
+| **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. Pick from four loud alert sounds or the game's own. |
+| **Stormstrike ready** | In combat, Stormstrike glows on your action bar while it is off cooldown, with its own sound when it comes back. |
 | **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
 | **Talent procs** | Flurry (with its charges) and Improved Stormstrike, shown only if you have the talent and only while an enemy is selected. |
+| **Your layout** | Tracker icons in a row or a column, or move any icon (or all of them) on its own. |
 | **Stays out of the way** | Tracker icons and the "shield missing" reminder hide while you are dead, on a flight path or flying. |
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
 | **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. |
