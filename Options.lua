@@ -95,11 +95,11 @@ function ns.BuildOptions()
 		function()
 			ns.SetUnlocked(not ns.unlocked)
 		end,
-		"Unlock to drag the overlay, the tracker icons, the Clearcasting alert and the reminder text. Click again to lock."
+		"Unlock to drag the overlay, the tracker icons (the bar and each icon you move separately), the Clearcasting alert and the reminder text. Click again to lock."
 	)
 	Button("Preview", "Test 5 s", function()
 		ns.Preview(5)
-	end, "Shows the 5-stack look, the glow and plays the sound.")
+	end, "Shows the 5-stack look, the Lightning Bolt and Stormstrike glows and plays the 5-stack sound.")
 	Check("minimapIcon", "Minimap button", "Left click: options. Right click: move frames.", function()
 		ns.UpdateMinimap()
 	end)
@@ -121,9 +121,15 @@ function ns.BuildOptions()
 	Check("sound", "Sound at 5 stacks", nil, Nothing)
 	local sounds = {}
 	for _, snd in ipairs(ns.SOUNDS) do
-		sounds[#sounds + 1] = { snd.id, snd.name }
+		sounds[#sounds + 1] = { snd.key, snd.name }
 	end
-	Dropdown("soundKit", "Sound", sounds, nil, Nothing)
+	-- picking a sound plays it once, so the choice can be heard
+	local function Hear(_, value)
+		if not InCombatLockdown() then
+			ns.PlaySoundEntry(value)
+		end
+	end
+	Dropdown("alertSound", "Sound", sounds, "Plays when you reach 5 stacks.", Hear)
 	Check(
 		"cc",
 		"Clearcasting alert",
@@ -131,33 +137,60 @@ function ns.BuildOptions()
 	)
 	Slider("ccScale", "Clearcasting alert size", 0.5, 2, 0.05, "%.2f")
 
+	Header("Stormstrike")
+	Check(
+		"ssAlert",
+		"Glow Stormstrike when it is ready",
+		"In combat, glows every Stormstrike button while it is off cooldown. Uses the glow style above."
+	)
+	Check("ssSound", "Sound when Stormstrike is ready", "Plays in combat when Stormstrike comes off cooldown.", Nothing)
+	Dropdown("ssSoundName", "Stormstrike sound", sounds, nil, Hear)
+
 	Header("Tracker icons")
+	Dropdown("trackLayout", "Layout", {
+		{ "horizontal", "One row" },
+		{ "vertical", "One column" },
+		{ "separate", "Every icon on its own" },
+	}, "On its own, an icon is dragged separately while the frames are unlocked.")
+	local function Free(key, what)
+		Check(
+			"trackFree_" .. key,
+			"Move " .. what .. " separately",
+			'Takes the icon off the bar so you can drag it on its own while the frames are unlocked. Always on with the layout "Every icon on its own".'
+		)
+	end
 	Check(
 		"trackFlameShock",
 		"Track Flame Shock on the target",
 		"Border: yellow at half its time left, orange at a quarter, red when it is not on the target."
 	)
+	Free("flameShock", "Flame Shock")
 	Check(
 		"trackStormstrike",
 		"Track the Stormstrike debuff",
 		"+20% on your next Lightning Bolt or Earth Shock: cast the 5-stack Bolt inside it."
 	)
+	Free("stormstrike", "Stormstrike debuff")
 	Check(
 		"trackShield",
 		"Track Lightning / Water Shield",
 		"Border: yellow at 2 charges, orange at 1, red when the shield is gone."
 	)
+	Free("shield", "the shield")
 	Check("trackFarseer", "Track Rage of the Farseer", "Buff time while active, then its cooldown.")
+	Free("farseer", "Rage of the Farseer")
 	Check(
 		"trackFlurry",
 		"Track Flurry",
 		"Shows the Flurry buff and its charges while an enemy is selected. Only with the Flurry talent."
 	)
+	Free("flurry", "Flurry")
 	Check(
 		"trackImpStormstrike",
 		"Track Improved Stormstrike",
 		"Shows the Improved Stormstrike buff while an enemy is selected. Only with the talent."
 	)
+	Free("impStormstrike", "Improved Stormstrike")
 	Slider("iconSize", "Tracker icon size", 24, 64, 2, "%d")
 	Check("expireAlert", "Highlight icons that run out", "The icon grows and pulses while it is about to expire.")
 	Header("Reminders")

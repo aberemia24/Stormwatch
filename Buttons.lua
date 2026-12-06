@@ -1,4 +1,4 @@
--- Which action buttons hold Lightning Bolt (Blizzard bars, ElvUI, Bartender4, Dominos).
+-- Which action buttons hold a spell (Blizzard bars, ElvUI, Bartender4, Dominos).
 -- Read out of combat only; the glow drivers built from this list are game-driven.
 local _, ns = ...
 
@@ -51,17 +51,19 @@ local function SlotSpellName(slot)
 	end
 end
 
-local function IsBolt(btn)
+local function Holds(btn, spell)
 	local name = SlotSpellName(ButtonAction(btn))
-	return name ~= nil and name == ns.boltName
+	return name ~= nil and name == spell
 end
 
--- All visible-capable buttons that currently hold Lightning Bolt
-function ns.FindBoltButtons()
-	ns.boltName = ns.boltName or SpellName(ns.BOLT_ID)
+-- All visible-capable buttons that currently hold the spell with this (localized) name
+function ns.FindSpellButtons(spell)
 	local list, seen = {}, {}
+	if not spell then
+		return list
+	end
 	local function Try(btn)
-		if type(btn) == "table" and btn.GetObjectType and not seen[btn] and IsBolt(btn) then
+		if type(btn) == "table" and btn.GetObjectType and not seen[btn] and Holds(btn, spell) then
 			seen[btn] = true
 			list[#list + 1] = btn
 		end
@@ -77,6 +79,12 @@ function ns.FindBoltButtons()
 		end
 	end
 	return list
+end
+
+-- All buttons that hold Lightning Bolt
+function ns.FindBoltButtons()
+	ns.boltName = ns.boltName or SpellName(ns.BOLT_ID)
+	return ns.FindSpellButtons(ns.boltName)
 end
 
 -- Bars changed: re-scan out of combat, at most once per 0.2 s

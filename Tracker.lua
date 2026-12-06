@@ -192,6 +192,43 @@ end
 --------------------------------------------------
 -- STRIP
 --------------------------------------------------
+-- An icon detached from the bar: every icon in the "separate" layout, else
+-- the ones with their own "Move separately" check. Every layout, unlock and
+-- visibility path asks this.
+function ns.IsFree(def)
+	local db = ns.db
+	return db.trackLayout == "separate" or db["trackFree_" .. def.key] == true
+end
+local IsFree = ns.IsFree
+
+-- Drag support for a detached icon (moved on its own while unlocked). Its
+-- position is saved as a point on UIParent, read from where it ends up on
+-- screen, so it does not depend on what the frame was anchored to.
+local function MakeMovable(frame, key)
+	frame:SetMovable(true)
+	frame:SetClampedToScreen(true)
+	frame:RegisterForDrag("LeftButton")
+	frame:SetScript("OnDragStart", function(self)
+		self:StartMoving()
+	end)
+	frame:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		local x, y = self:GetCenter()
+		if x and y then
+			local p = { "CENTER", "UIParent", "BOTTOMLEFT", x, y }
+			ns.db.trackPoints[key] = p
+			self:ClearAllPoints()
+			self:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+		end
+	end)
+	frame.mover = frame:CreateTexture(nil, "BACKGROUND")
+	frame.mover:SetPoint("TOPLEFT", -4, 4)
+	frame.mover:SetPoint("BOTTOMRIGHT", 4, -4)
+	frame.mover:SetColorTexture(0.2, 0.5, 1, 0.25)
+	frame.mover:Hide()
+	ns.movables[#ns.movables + 1] = frame
+end
+
 local function MakeStrip()
 	local db = ns.db
 	local host = CreateFrame("Frame", nil, UIParent)
@@ -412,31 +449,92 @@ end
 function ns.BuildTracker()
 	local db = ns.db
 	ns.ForgetSpellCache() -- fresh answers for a build (spell data may have been missing earlier)
-	ns.Abandon(ns.trackHost)
-	ns.trackHost, ns.trackIcons = nil, {}
+	ns.Abandon(ns.trackHost) -- detached icons are children too: they go with it
+	ns.trackHost, ns.trackIcons, ns.movables = nil, {}, {}
 	ns.trackKnown = ns.TrackerKnownKey()
 	local host = MakeStrip()
 	ns.trackHost = host
 	local size, gap = db.iconSize, 4
-	local n = 0
+	local step = size + gap
+	local vertical = db.trackLayout == "vertical"
+	local shown, onBar = {}, 0
 	for _, def in ipairs(ns.TRACKERS) do
 		if db[def.opt] and Available(def) then
-			local holder = CreateFrame("Frame", nil, host)
-			holder:SetSize(size, size)
-			holder:SetPoint("LEFT", host, "LEFT", n * (size + gap), 0)
-			holder.def = def
-			holder.placeholder = Placeholder(holder, def)
-			local ok, res = pcall(BuildIcon, holder, def)
-			if ok then
-				holder.container = res
-			else
-				ns.Run("tracker " .. def.key, error, res)
+			shown[#shown + 1] = def
+			if not IsFree(def) then
+				onBar = onBar + 1
 			end
-			ns.trackIcons[#ns.trackIcons + 1] = holder
-			n = n + 1
 		end
 	end
-	host:SetWidth(math.max(1, n * (size + gap) - gap))
+	local function SizeBar(count)
+		local length = math.max(1, count * step - gap)
+		if vertical then
+			host:SetSize(size, length)
+		else
+			host:SetSize(length, size)
+		end
+	end
+	-- First place of a detached icon with no saved point: its slot on the bar
+	-- as it would be with every shown icon on it (center, UIParent coordinates;
+	-- the strip is unscaled), so detaching does not move it
+	SizeBar(#shown)
+	local slotX, slotY = {}, {}
+	local left, top = host:GetLeft(), host:GetTop()
+	if left and top then
+		for i = 1, #shown do
+			if vertical then
+				slotX[i], slotY[i] = left + size / 2, top - (i - 1) * step - size / 2
+			else
+				slotX[i], slotY[i] = left + (i - 1) * step + size / 2, top - size / 2
+			end
+		end
+	end
+	-- the bar is sized from the icons left on it (1 px when none)
+	SizeBar(onBar)
+	host.barCount = onBar
+	local n, nextSlot = 0, onBar
+	for i, def in ipairs(shown) do
+		-- detached icons stay children of the strip (its alpha and Abandon still
+		-- apply) but are anchored to UIParent
+		local holder = CreateFrame("Frame", nil, host)
+		holder:SetSize(size, size)
+		if IsFree(def) then
+			local p = db.trackPoints[def.key]
+			if type(p) == "table" and p[1] then
+				holder:SetPoint(p[1], UIParent, p[3], p[4] or 0, p[5] or 0)
+			else
+				local x, y = slotX[i], slotY[i]
+				if x then
+					-- saved now, so it stays put when the bar moves later
+					p = { "CENTER", "UIParent", "BOTTOMLEFT", x, y }
+					db.trackPoints[def.key] = p
+					holder:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+				elseif vertical then
+					holder:SetPoint("TOP", host, "TOP", 0, -nextSlot * step)
+				else
+					holder:SetPoint("LEFT", host, "LEFT", nextSlot * step, 0)
+				end
+				nextSlot = nextSlot + 1 -- several new detached icons don't stack on one spot
+			end
+			MakeMovable(holder, def.key)
+		else
+			if vertical then
+				holder:SetPoint("TOP", host, "TOP", 0, -n * step)
+			else
+				holder:SetPoint("LEFT", host, "LEFT", n * step, 0)
+			end
+			n = n + 1
+		end
+		holder.def = def
+		holder.placeholder = Placeholder(holder, def)
+		local ok, res = pcall(BuildIcon, holder, def)
+		if ok then
+			holder.container = res
+		else
+			ns.Run("tracker " .. def.key, error, res)
+		end
+		ns.trackIcons[#ns.trackIcons + 1] = holder
+	end
 	SyncFarseer()
 	ns.UpdateTargetIcons()
 end

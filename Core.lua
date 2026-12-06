@@ -13,6 +13,7 @@ local ADDON, ns = ...
 ns.MW_IDS = { [408505] = true, [408498] = true, [53817] = true, [344179] = true } -- Forever buff first
 ns.CC_ID = 16246 -- Clearcasting (Elemental Focus)
 ns.BOLT_ID = 403 -- Lightning Bolt (matched by name, so every rank counts)
+ns.SS_ID = 17364 -- Stormstrike (matched by name, like Lightning Bolt)
 ns.MAX = 5
 
 -- Diagnostics hooks; Probe.lua replaces them while "/swatch probe on" is set,
@@ -34,7 +35,7 @@ ns.DEFAULTS = {
 	glow = true, -- glow Lightning Bolt buttons at 5 stacks
 	glowStyle = "proc", -- "proc" (Blizzard proc animation) or "ring" (classic border)
 	sound = true,
-	soundKit = 8959, -- RAID_WARNING
+	alertSound = "surge", -- key of an ns.SOUNDS entry (1.1 saved a kit ID in soundKit instead)
 	cc = true, -- Clearcasting alert
 	ccScale = 1.0,
 	ccPoint = { "CENTER", "UIParent", "CENTER", 0, 0 },
@@ -47,6 +48,19 @@ ns.DEFAULTS = {
 	trackImpStormstrike = true,
 	iconSize = 36,
 	trackPoint = { "CENTER", "UIParent", "CENTER", 0, 60 },
+	trackLayout = "horizontal", -- "horizontal", "vertical" or "separate" (every icon on its own)
+	-- icons moved on their own, off the bar (keys of ns.TRACKERS in Tracker.lua)
+	trackFree_flameShock = false,
+	trackFree_stormstrike = false,
+	trackFree_shield = false,
+	trackFree_farseer = false,
+	trackFree_flurry = false,
+	trackFree_impStormstrike = false,
+	trackPoints = {}, -- tracker key -> saved point of a detached icon
+	-- Stormstrike ready alert (in combat)
+	ssAlert = true, -- glow Stormstrike buttons while it is ready
+	ssSound = true, -- sound when it comes off cooldown
+	ssSoundName = "strike", -- key of an ns.SOUNDS entry
 	-- pre-pull reminders
 	reminders = true,
 	imbueWarn = 5, -- minutes
@@ -55,13 +69,24 @@ ns.DEFAULTS = {
 	minimapIcon = true,
 }
 
+-- Alert sounds: our own loud files (sounds/, made by the workspace's
+-- scripts/gen_sounds.py) or a game sound kit. Settings store the key.
+local SOUND_DIR = "Interface\\AddOns\\" .. ADDON .. "\\sounds\\"
 ns.SOUNDS = {
-	{ id = 8959, name = "Raid Warning" },
-	{ id = 8960, name = "Ready Check" },
-	{ id = 12889, name = "Alarm Clock" },
-	{ id = 3175, name = "Map Ping" },
-	{ id = 23287, name = "Power Aura" },
+	{ key = "surge", name = "Surge (loud)", file = SOUND_DIR .. "surge.ogg" },
+	{ key = "strike", name = "Strike (loud)", file = SOUND_DIR .. "strike.ogg" },
+	{ key = "bell", name = "Bell (loud)", file = SOUND_DIR .. "bell.ogg" },
+	{ key = "alarm", name = "Alarm (loud)", file = SOUND_DIR .. "alarm.ogg" },
+	{ key = "raidWarning", name = "Raid Warning", kit = 8959 },
+	{ key = "readyCheck", name = "Ready Check", kit = 8960 },
+	{ key = "alarmClock", name = "Alarm Clock", kit = 12889 },
+	{ key = "mapPing", name = "Map Ping", kit = 3175 },
+	{ key = "powerAura", name = "Power Aura", kit = 23287 },
 }
+ns.SOUND = {}
+for _, snd in ipairs(ns.SOUNDS) do
+	ns.SOUND[snd.key] = snd
+end
 
 local function Copy(v)
 	if type(v) ~= "table" then
@@ -276,6 +301,14 @@ local BAR_EVENTS = {
 frame:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		StormwatchDB = StormwatchDB or {}
+		-- 1.1 saved the 5-stack sound as a kit ID: keep that choice
+		if StormwatchDB.alertSound == nil and StormwatchDB.soundKit ~= nil then
+			for _, snd in ipairs(ns.SOUNDS) do
+				if snd.kit == StormwatchDB.soundKit then
+					StormwatchDB.alertSound = snd.key
+				end
+			end
+		end
 		for k, v in pairs(ns.DEFAULTS) do
 			if StormwatchDB[k] == nil then
 				StormwatchDB[k] = Copy(v)
@@ -337,6 +370,13 @@ local function Status()
 		("  Lightning Bolt buttons that will glow: %d (glow %s)"):format(ns.glowCount or 0, db.glow and "on" or "off")
 	)
 	ns.Print(("  glow drivers built: %d"):format(n))
+	ns.Print(
+		("  Stormstrike buttons that glow when ready: %d (glow %s, sound %s)"):format(
+			ns.ssGlowCount or 0,
+			db.ssAlert and "on" or "off",
+			db.ssSound and "on" or "off"
+		)
+	)
 	ns.Print(("  Clearcasting alert: %s"):format(db.cc and (ns.ccBuilt and "built" or "not built") or "off"))
 	local ids = {}
 	for id in pairs(ns.MW_IDS) do
