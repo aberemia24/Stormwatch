@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1
+
+- A tracker icon you move off the bar now starts right after the bar instead of on top of other icons,
+  and wraps to the next row or column at the edge of the screen.
+- The tracker bar keeps its place more reliably after you drag it and /reload.
+- If you change your action bars during a fight, the Stormstrike glow stays hidden on the old button
+  until the bars are scanned again, instead of glowing on the wrong spell.
+- If unlocking fails for one of the frames, the chat message now says which one, instead of
+  "unlocked".
+
 ## 1.2.0
 
 - Stormstrike ready alert: in combat, your Stormstrike buttons glow while it is off cooldown, in the same
