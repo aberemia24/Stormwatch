@@ -752,23 +752,31 @@ local function ShowPreview(on)
 	ns.UpdateVisibility()
 end
 
+local function FinishPreview()
+	ns.previewToken = nil
+	ns.Run("test cleanup", ShowPreview, false)
+	ns.AfterCombat("window after test", ns.ShowWindowAfterTest)
+end
+
 function ns.Preview(seconds)
 	if InCombatLockdown() then
 		ns.Print("test works out of combat.")
 		return
 	end
 	ns.Run("window", ns.HideWindowForTest) -- it would cover what the test shows
-	ShowPreview(true)
-	PlayAlert(true)
+	if not ns.Run("test start", ShowPreview, true) then
+		FinishPreview()
+		return
+	end
 	-- only the latest preview's timer may end it
 	local token = {}
 	ns.previewToken = token
 	C_Timer.After(seconds, function()
 		if ns.previewToken == token then
-			ns.Run("test", ShowPreview, false)
-			ns.AfterCombat("window after test", ns.ShowWindowAfterTest)
+			FinishPreview()
 		end
 	end)
+	ns.Run("test sound", PlayAlert, true)
 	ns.Print(("showing the 5-stack look for %d seconds."):format(seconds))
 end
 

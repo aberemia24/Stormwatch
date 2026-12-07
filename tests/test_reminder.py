@@ -50,7 +50,7 @@ TESTS = {
       ns.SampleReminder(); assert(R.shown and has("ffd100"))
       combat = true; EV.scripts.OnEvent(EV, "PLAYER_REGEN_DISABLED"); assert(not R.shown)
       flush(); assert(not R.shown)''',
-    "the sample shows until its timer ends, without rising above the window": r'''
+    "the sample shows until its timer ends": r'''
       shield = {}; imbue = 3600000; ns.UpdateReminders(); assert(not R.shown)
       ns.SampleReminder(); assert(R.shown and has("missing") and R.strata == nil)
       flush(); assert(not R.shown and R.strata == nil)''',

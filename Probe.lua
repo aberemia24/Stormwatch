@@ -5,7 +5,7 @@
 -- Everything lands in StormwatchDB.probe, written on /reload or logout.
 local _, ns = ...
 
-local session = { counters = {}, notes = {}, started = date("%Y-%m-%d %H:%M:%S") }
+local session = { counters = {}, notes = {} }
 local collecting = false
 
 local function Count(key)
@@ -136,6 +136,7 @@ local function Start()
 		return
 	end
 	collecting = true
+	session.started = date("%Y-%m-%d %H:%M:%S")
 	ns.Count, ns.ProbeNote = Count, Note
 	ev:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 	ev:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -147,6 +148,9 @@ local function Stop()
 	collecting = false
 	ns.Count, ns.ProbeNote = function() end, function() end
 	ev:UnregisterAllEvents()
+	session = { counters = {}, notes = {} }
+	wipe(samples)
+	wipe(seenBuffs)
 end
 
 ns.StopProbe = Stop

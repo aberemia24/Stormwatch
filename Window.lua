@@ -161,13 +161,33 @@ end
 
 function CONTROL.slider(row, key, s)
 	local box = CreateFrame("Frame", nil, row)
-	box:SetSize(290, 20)
+	box:SetSize(310, 22)
 	local value = Text(box, "GameFontHighlight", C.dim)
 	value:SetPoint("RIGHT")
+
+	local function SaveStep(step)
+		ns.ChangeSetting(key, tonumber(("%.4f"):format(s.lo + step * s.step)))
+	end
+	-- Step toward the next grid value, allowing for roundoff at an exact step.
+	local function StepDown()
+		local step = (ns.db[key] - s.lo) / s.step
+		SaveStep(math.ceil(step - 1e-8) - 1)
+	end
+	local function StepUp()
+		local step = (ns.db[key] - s.lo) / s.step
+		SaveStep(math.floor(step + 1e-8) + 1)
+	end
+
+	local minus = Button(box, "-", 24, StepDown)
+	minus:SetHeight(22)
+	minus:SetPoint("LEFT")
 	local sl = CreateFrame("Slider", nil, box)
-	box.slider = sl
-	sl:SetSize(180, 20)
-	sl:SetPoint("LEFT")
+	sl:SetSize(150, 20)
+	sl:SetPoint("LEFT", minus, "RIGHT", 6, 0)
+	local plus = Button(box, "+", 24, StepUp)
+	plus:SetHeight(22)
+	plus:SetPoint("LEFT", sl, "RIGHT", 6, 0)
+	box.slider, box.minus, box.plus = sl, minus, plus
 	sl:SetOrientation("HORIZONTAL")
 	local track = Fill(sl, C.line)
 	track:SetHeight(4)
@@ -182,17 +202,21 @@ function CONTROL.slider(row, key, s)
 	local showing = false
 	sl:SetScript("OnValueChanged", function(_, v)
 		if not showing then
-			v = s.lo + math.floor((v - s.lo) / s.step + 0.5) * s.step
-			ns.ChangeSetting(key, tonumber(("%.4f"):format(v)))
+			SaveStep(math.floor((v - s.lo) / s.step + 0.5))
 		end
 	end)
+	Tooltip(minus, s)
 	Tooltip(sl, s)
+	Tooltip(plus, s)
 	return box,
 		function()
+			local current = ns.db[key]
 			showing = true
-			sl:SetValue(ns.db[key])
+			sl:SetValue(current)
 			showing = false
-			value:SetText(s.fmt:format(ns.db[key]))
+			value:SetText(s.fmt:format(current))
+			Enable(minus, current > s.lo)
+			Enable(plus, current < s.hi)
 		end
 end
 
@@ -328,8 +352,7 @@ local function AddRow(list, entry, y)
 		local b = Button(row, s.button, 120, s.onClick)
 		b:SetPoint("RIGHT")
 		if s.noCombat then
-			win.noCombat[#win.noCombat + 1] = b
-			Enable(b, not win.combat)
+			list.noCombat[#list.noCombat + 1] = b
 		end
 		list.buttons[s.button] = b
 		return ROW
@@ -344,17 +367,15 @@ local function AddRow(list, entry, y)
 	return ROW
 end
 
-local function BuildPage(page)
-	local list = CreateFrame("Frame", nil, win.scroll)
+local function BuildPage(list, page)
 	list:SetWidth(WIDTH - NAV - 2)
-	list.controls, list.show, list.buttons = {}, {}, {}
+	list.controls, list.show, list.buttons, list.noCombat = {}, {}, {}, {}
 	local y = 6
 	for _, entry in ipairs(page.rows) do
 		y = y + AddRow(list, entry, y)
 	end
 	list.height = y + 16
 	list:SetHeight(list.height)
-	return list
 end
 
 local function ScrollTo(v)
@@ -369,20 +390,29 @@ local function ScrollTo(v)
 end
 
 local function ShowPage(page)
+	local list = win.lists[page.key]
+	if not list then
+		list = CreateFrame("Frame", nil, win.scroll)
+		list:Hide()
+		if not ns.Run("build settings page " .. page.key, BuildPage, list, page) then
+			return false
+		end
+		for _, b in ipairs(list.noCombat) do
+			win.noCombat[#win.noCombat + 1] = b
+			Enable(b, not win.combat)
+		end
+		win.lists[page.key] = list
+	end
 	local old = win.page and win.lists[win.page.key]
-	if old then
+	win.scroll:SetScrollChild(list)
+	if old and old ~= list then
 		old:Hide()
 	end
 	win.page = page
-	local list = win.lists[page.key]
-	if not list then
-		list = BuildPage(page)
-		win.lists[page.key] = list
-	end
-	win.scroll:SetScrollChild(list)
 	list:Show()
 	ScrollTo(0)
 	ns.RefreshWindow()
+	return true
 end
 
 --------------------------------------------------
@@ -506,7 +536,11 @@ local function BuildFoot()
 	foot:SetHeight(FOOT)
 	Fill(foot, C.ink):SetAllPoints()
 	win.move = Button(foot, "Move frames", 130, function()
-		ns.SetUnlocked(not ns.unlocked)
+		local unlock = not ns.unlocked
+		ns.SetUnlocked(unlock)
+		if unlock and ns.unlocked then
+			win:Hide()
+		end
 	end)
 	win.move:SetPoint("LEFT", 17, 0)
 	win.test = Button(foot, "Test on screen", 130, function()
@@ -596,8 +630,9 @@ local function Build()
 		ClosePicker(true)
 	end)
 	SetCombat(InCombatLockdown())
-	ShowPage(ns.PAGES[1])
-	UISpecialFrames[#UISpecialFrames + 1] = "StormwatchWindow" -- closes with Esc
+	if ShowPage(ns.PAGES[1]) then
+		UISpecialFrames[#UISpecialFrames + 1] = "StormwatchWindow" -- closes with Esc
+	end
 end
 
 local hiddenForTest = false
@@ -608,7 +643,7 @@ function ns.ShowWindow()
 	end
 	hiddenForTest = false
 	if not win then
-		if not ns.Run("build window", Build) then
+		if not ns.Run("build window", Build) or not win.page then
 			-- half a window is no use: say so once (ns.Run did) and try again next time
 			if win then
 				win:Hide()

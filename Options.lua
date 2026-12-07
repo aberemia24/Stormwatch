@@ -265,7 +265,7 @@ Toggle(
 	"reminders",
 	"Pre-pull reminders",
 	nil,
-	Reminders,
+	ns.SetRemindersEnabled,
 	"Out of combat: missing shield, missing or expiring weapon imbue"
 )
 Slider("imbueWarn", "Warn when the imbue has less than", { 1, 15, 1 }, "%d min", Reminders)
@@ -449,9 +449,9 @@ function ns.BuildOptions()
 	end
 	local category, layout = Settings.RegisterVerticalLayoutCategory("Stormwatch")
 	layout:AddInitializer(CreateSettingsButtonInitializer("Stormwatch settings", "Open Stormwatch", function()
-		-- hiding the game's panels is not allowed in combat: our window opens on top
-		if SettingsPanel and not InCombatLockdown() then
-			SettingsPanel:Close(true) -- asks first when game settings are not applied yet
+		-- Open on top in combat or while the player has pending game settings.
+		if SettingsPanel and not InCombatLockdown() and not SettingsPanel:HasUnappliedSettings() then
+			SettingsPanel:Close(true)
 		end
 		ns.OpenOptions()
 	end, "Opens the Stormwatch window. You can also left-click the minimap button or type /swatch.", true))

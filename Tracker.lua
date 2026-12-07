@@ -736,6 +736,7 @@ end
 -- Text effects: run(text, wave, lines). wave runs 0 -> 1 -> 0 once per cycle.
 -- The text is our own (the reminder, or the one in the settings preview), so a
 -- plain OnUpdate can drive it.
+local GROWTH = 0.25
 ns.REMIND_EFFECTS = {
 	{ key = "none", name = "None" },
 	{
@@ -748,8 +749,9 @@ ns.REMIND_EFFECTS = {
 	{
 		key = "grow",
 		name = "Pulse (size)",
+		maxScale = 1 + GROWTH,
 		run = function(text, wave)
-			text:SetTextScale(1 + 0.25 * wave)
+			text:SetTextScale(1 + GROWTH * wave)
 		end,
 	},
 	{
@@ -778,7 +780,7 @@ ns.REMIND_EFFECTS = {
 function ns.RemindEffect()
 	for _, e in ipairs(ns.REMIND_EFFECTS) do
 		if e.key == ns.db.remindEffect then
-			return e.run
+			return e.run, e.maxScale
 		end
 	end
 end
@@ -954,6 +956,15 @@ function ns.SampleReminder()
 	ns.UpdateReminders()
 end
 
+function ns.SetRemindersEnabled(on)
+	if on then
+		ns.QueueReminders()
+		return
+	end
+	remindSample = nil
+	ns.UpdateReminders()
+end
+
 function ns.UpdateReminders()
 	local db = ns.db
 	if not (db and ns.active) then
@@ -1071,8 +1082,11 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 	elseif event == "SPELLS_CHANGED" then
 		ns.ForgetSpellCache()
 		ns.QueueReminders()
-		if ns.trackKnown and ns.TrackerKnownKey() ~= ns.trackKnown then
+		local known = ns.TrackerKnownKey()
+		if ns.db.tracker and ns.trackKnown and known ~= ns.trackKnown then
 			ns.Rebuild()
+		else
+			ns.trackKnown = known
 		end
 	elseif event == "SPELL_UPDATE_COOLDOWN" then
 		ns.Run("farseer", SyncFarseer)

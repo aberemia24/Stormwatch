@@ -268,9 +268,9 @@ function BUILD.reminders(f)
 		ns.FontRemindText(text)
 		lines = ns.SampleLines()
 		text:SetText(ns.RemindText(lines, 0))
-		-- only a wide shared font needs more room than the usual share leaves
-		holder:SetScale(math.min(TEXT_SHARE, 730 / math.max(1, text:GetStringWidth())))
-		local effect = ns.RemindEffect()
+		local effect, maxScale = ns.RemindEffect()
+		local widest = text:GetStringWidth() * (maxScale or 1)
+		holder:SetScale(math.min(TEXT_SHARE, 730 / math.max(1, widest)))
 		if effect ~= run then
 			run, start = effect, GetTime()
 		end
@@ -310,11 +310,21 @@ function ns.UpdatePreview(stage, key)
 	local f = stage.pages[key]
 	if not f then
 		f = CreateFrame("Frame", nil, stage)
+		f:Hide()
 		f:SetAllPoints()
+		if not ns.Run("build preview " .. key, function()
+			f.Update = BUILD[key](f)
+		end) then
+			stage.caption:SetText("Preview unavailable")
+			return
+		end
 		stage.pages[key] = f
-		f.Update = BUILD[key](f)
+		f:Show()
 	end
 	local caption = f.Update()
+	if ns.db.hideOOC and (key == "maelstrom" or key == "clearcasting") then
+		caption = caption and caption .. " (Only show in combat)" or "Only show in combat"
+	end
 	if caption == false then
 		stage.caption:SetText("")
 	else

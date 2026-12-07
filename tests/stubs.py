@@ -85,6 +85,13 @@ local function obj(parent)
   function o:SetPoint(...) self.point = { ... } end
   function o:SetFrameStrata(s) self.strata = s end
   function o:SetSize(w, h) self.w, self.h = w, h end
+  function o:SetHeight(h) self.h = h end
+  function o:SetWidth(w) self.w = w end
+  function o:SetScrollChild(child) self.scrollChild = child end
+  function o:GetScrollChild() return self.scrollChild end
+  function o:SetVerticalScroll(offset) self.scrollOffset = offset end
+  function o:GetVerticalScroll() return self.scrollOffset or 0 end
+  function o:GetFrameStrata() return self.strata or (self.parent and self.parent:GetFrameStrata()) or "MEDIUM" end
   function o:GetStringWidth() return #(self.txt or "") * 10 end
   function o:GetStringHeight() local _, n = self.txt:gsub("\n", ""); return 24 * (n + 1) end
   function o:SetFont(f, s, fl) if f == "bad" then return false end self.font = { f, s, fl } return true end

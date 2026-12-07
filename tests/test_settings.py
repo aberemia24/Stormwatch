@@ -26,6 +26,7 @@ UISpecialFrames = {}
 GameTooltip, SettingsPanel, ColorPickerFrame = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
 ColorPickerFrame:Hide()
 -- as Blizzard's: unapplied game settings keep the panel open behind a question
+function SettingsPanel:HasUnappliedSettings() return self.unapplied == true end
 function SettingsPanel:Close(skipGameMenu)
   self.closedWith = skipGameMenu
   if self.unapplied then self.asked = true else self:Hide() end
@@ -36,7 +37,11 @@ function ColorPickerFrame:SetupColorPickerAndShow(info)
   self:Pick(info.r, info.g, info.b)
   self:Show()
 end
-function ColorPickerFrame:Pick(...) self.rgb = { ... } self.swatchFunc() end
+function ColorPickerFrame:Pick(r, g, b)
+  assert(r >= 0 and r <= 1 and g >= 0 and g <= 1 and b >= 0 and b <= 1)
+  self.rgb = { r, g, b }
+  self.swatchFunc()
+end
 function ColorPickerFrame:GetColorRGB() return unpack(self.rgb) end
 Settings = {
   RegisterVerticalLayoutCategory = function() return {}, { AddInitializer = function(_, b) menuButtons[#menuButtons + 1] = b end } end,
@@ -69,8 +74,24 @@ function fight(on)
   if on then fire("PLAYER_REGEN_DISABLED"); combat = true else combat = false; fire("PLAYER_REGEN_ENABLED") end
 end
 function click(b) if b.enabled then b.scripts.OnClick(b) end end
+function choose(control, value)
+  local selected = false
+  control.menu(control, {
+    SetScrollMode = function() end,
+    CreateRadio = function(_, _, is, set, option)
+      if option == value then set(option); selected = is(option) end
+    end,
+  })
+  assert(selected, tostring(value))
+end
 function open() ns.OpenOptions(); W = StormwatchWindow; return W end
 function go(key) click(W.nav[key]); return W.lists[key], W.stage.pages[key] end
+function reminderFrame()
+  for _, f in ipairs(frames) do
+    if f.parent == UIParent and rawget(f, "text") and f.scripts.OnUpdate then return f end
+  end
+  error("missing reminder frame")
+end
 function same(a, b)
   if type(a) ~= "table" or type(b) ~= "table" then return a == b end
   for k, v in pairs(a) do if not same(v, b[k]) then return false end end
@@ -186,9 +207,10 @@ TESTS = {
         way(); assert(StormwatchWindow:IsShown()); StormwatchWindow:Hide()
       end
       assert(UISpecialFrames[1] == "StormwatchWindow" and #UISpecialFrames == 1 and not SettingsPanel:IsShown() and SettingsPanel.closedWith == true)
-      SettingsPanel:Show(); SettingsPanel.unapplied = true; menuButtons[1].click()
-      assert(SettingsPanel.asked and SettingsPanel:IsShown() and StormwatchWindow:IsShown())
-      StormwatchWindow:Hide(); SettingsPanel.closedWith = nil; fight(true); menuButtons[1].click()
+      SettingsPanel:Show(); SettingsPanel.closedWith, SettingsPanel.unapplied = nil, true; menuButtons[1].click()
+      assert(not SettingsPanel.asked and SettingsPanel.closedWith == nil and SettingsPanel.unapplied)
+      assert(SettingsPanel:IsShown() and StormwatchWindow:IsShown())
+      StormwatchWindow:Hide(); SettingsPanel.unapplied = false; fight(true); menuButtons[1].click()
       assert(SettingsPanel.closedWith == nil and StormwatchWindow:IsShown()); clean()''',
     "other classes get no window": r'''
       CLASS = "MAGE"; local n = #frames; login(nil)
@@ -205,13 +227,35 @@ TESTS = {
             if s.kind == "toggle" then click(ctl)
             elseif s.kind == "slider" then ctl.slider:SetValue(v)
             elseif s.kind == "color" then
-              click(ctl); ColorPickerFrame:Pick(ns.HexRGB(v)); local r, g, b = ns.HexRGB(v); ColorPickerFrame:Pick(r / 255, g / 255, b / 255); ColorPickerFrame:Hide()
-            else ctl.menu(ctl, { SetScrollMode = function() end, CreateRadio = function(_, _, is, set, x) if x == v then set(x); assert(is(x)) end end }) end
+              local r, g, b = ns.HexRGB(v)
+              click(ctl); ColorPickerFrame:Pick(r / 255, g / 255, b / 255); ColorPickerFrame:Hide()
+            else choose(ctl, v) end
             assert(ns.db[key] == v, key .. " " .. tostring(ns.db[key])); clean()
           end end
         end end
         flush(); clean()
       end''',
+    "slider steppers move to the next value and stop at either bound": r'''
+      login({ scale = 1.027 }); open(); local box = go("maelstrom").controls.scale
+      assert(ns.db.scale == 1.027)
+      click(box.plus); assert(ns.db.scale == 1.05)
+      click(box.minus); assert(ns.db.scale == 1)
+      box.slider:SetValue(0.5); assert(not box.minus.enabled and box.plus.enabled)
+      click(box.minus); click(box.plus); assert(ns.db.scale == 0.55 and box.minus.enabled)
+      box.slider:SetValue(2); assert(box.minus.enabled and not box.plus.enabled)
+      click(box.plus); click(box.minus); assert(ns.db.scale == 1.95 and box.plus.enabled); clean()''',
+    "the mouse wheel and scrollbar reach the last tracker setting": r'''
+      login(nil); open(); local list = go("tracker")
+      local scroll, last = W.scroll, list.controls.trackFree_impStormstrike:GetParent()
+      local rowTop = -last.point[3]
+      assert(scroll:GetScrollChild() == list and scroll:GetVerticalScroll() == 0 and rowTop > scroll.height)
+      for _ = 1, 24 do scroll.scripts.OnMouseWheel(scroll, -1) end
+      local offset = scroll:GetVerticalScroll()
+      assert(offset == list.height - scroll.height and scroll.bar.value == offset)
+      assert(rowTop >= offset and rowTop + last:GetHeight() <= offset + scroll.height)
+      scroll.bar:SetValue(0); assert(scroll:GetVerticalScroll() == 0)
+      scroll.bar:SetValue(offset); assert(scroll:GetVerticalScroll() == offset)
+      go("general"); assert(scroll:GetVerticalScroll() == 0 and not scroll.bar:IsShown()); clean()''',
     "a change in combat builds its frames after it": r'''
       login(nil); open(); fight(true); local old = ns.overlayHost
       ns.ChangeSetting("scale", 2); flush(); assert(ns.overlayHost == old)
@@ -223,17 +267,36 @@ TESTS = {
       ns.ChangeSetting("showFrom", 3); click(p.steps[2]); assert(not p.overlay:IsShown() and not p.bolt.glows.ring:IsShown())
       assert(p.steps[2].diamond.lit and not p.steps[3].diamond.lit)
       click(p.steps[3]); assert(p.overlay:IsShown() and not p.flash:IsShown())
+      ns.ChangeSetting("hideOOC", true)
+      assert(p.overlay:IsShown() and W.stage.caption.txt:find("Only show in combat", 1, true))
       local s = p.overlay:GetScale(); ns.ChangeSetting("scale", 2); assert(math.abs(p.overlay:GetScale() - 2 * s) < 1e-9)
       ns.ChangeSetting("overlay", false); assert(not p.overlay:IsShown())
       _, p = go("stormstrike"); assert(p.icon.glows.ring:IsShown()); ns.ChangeSetting("ssAlert", false); assert(not p.icon.glows.ring:IsShown())
       _, p = go("tracker"); assert(p.icons.shield:IsShown()); ns.ChangeSetting("trackShield", false); assert(not p.icons.shield:IsShown())
       ns.ChangeSetting("tracker", false); for _, i in pairs(p.icons) do assert(not i:IsShown()) end
-      _, p = go("clearcasting"); ns.ChangeSetting("cc", false); assert(not p.host:IsShown())
+      _, p = go("clearcasting")
+      assert(p.host:IsShown() and W.stage.caption.txt:find("Only show in combat", 1, true))
+      ns.ChangeSetting("hideOOC", false); assert(W.stage.caption.txt == "Preview")
+      ns.ChangeSetting("cc", false); assert(not p.host:IsShown())
       _, p = go("reminders"); ns.ChangeSetting("remindColor", "ff112233"); assert(p.text.txt:find("|cff112233", 1, true))
       ns.ChangeSetting("remindEffect", "color"); now = now + 0.5; p.holder.scripts.OnUpdate(p.holder)
       assert(p.text.txt:find("missing") and not p.text.txt:find("|cff112233", 1, true))
       ns.ChangeSetting("remindSize", 40); assert(p.text.font[2] == 40)
+      p.text.GetStringWidth = function() return 900 end
+      ns.ChangeSetting("remindEffect", "grow")
+      now = now + 0.5; p.holder.scripts.OnUpdate(p.holder)
+      assert(p.text.scale == 1.25 and math.abs(p.holder:GetScale() * 900 * p.text.scale - 730) < 1e-9)
       for i = n + 1, #frames do assert(frames[i].kind ~= "AuraContainer") end; clean()''',
+    "the tracker layout choice immediately rearranges preview icons": r'''
+      login(nil); open(); local list, p = go("tracker")
+      local first, second = p.icons.flameShock, p.icons.stormstrike
+      local _, _, _, x1, y1 = first:GetPoint()
+      local _, _, _, x2, y2 = second:GetPoint()
+      assert(x1 < x2 and y1 == y2)
+      choose(list.controls.trackLayout, "vertical")
+      _, _, _, x1, y1 = first:GetPoint()
+      _, _, _, x2, y2 = second:GetPoint()
+      assert(x1 == x2 and y1 - y2 == ns.db.iconSize + 4); clean()''',
     "diamonds are lit while a page can show or play something": r'''
       login(nil); open()
       local function lit(k) return W.nav[k].diamond.lit end
@@ -245,6 +308,12 @@ TESTS = {
           ns.ChangeSetting(p.onKeys[1], true); assert(lit(p.key))
         end
       end
+      ns.ChangeSetting("overlay", false); ns.ChangeSetting("glow", false); ns.ChangeSetting("sound", true)
+      assert(lit("maelstrom"))
+      ns.ChangeSetting("sound", false); assert(not lit("maelstrom"))
+      ns.ChangeSetting("ssAlert", false); ns.ChangeSetting("ssSound", true)
+      assert(lit("stormstrike"))
+      ns.ChangeSetting("ssSound", false); assert(not lit("stormstrike"))
       ns.ChangeSetting("tracker", false); assert(not lit("tracker"))''',
     "overlay off: Clearcasting still follows Only show in combat": r'''
       login({ overlay = false, hideOOC = true })
@@ -273,8 +342,37 @@ TESTS = {
       ns.ChangeSetting("tracker", false); flush()
       assert(not old:IsShown() and ns.trackHost == nil and #ns.trackIcons == 0 and ns.trackKnown == ns.TrackerKnownKey())
       fire("SPELLS_CHANGED"); flush(); ns.SetUnlocked(true); ns.SetUnlocked(false)
-      ns.trackKnown = "old"; fire("SPELLS_CHANGED"); flush(); assert(ns.trackKnown == ns.TrackerKnownKey())
+      local overlay = ns.overlayHost
+      ns.trackKnown = "old"; fire("SPELLS_CHANGED"); flush()
+      assert(ns.trackKnown == ns.TrackerKnownKey() and ns.overlayHost == overlay)
+      ns.ChangeSetting("tracker", true); flush(); overlay = ns.overlayHost
+      ns.trackKnown = "old"; fire("SPELLS_CHANGED"); flush()
+      assert(ns.trackKnown == ns.TrackerKnownKey() and ns.overlayHost ~= overlay)
+      ns.ChangeSetting("tracker", false); flush()
       SlashCmdList.STORMWATCH("status"); assert(said("tracker icons: off")); clean()''',
+    "Move frames clears the window and reopening offers Lock frames": r'''
+      login(nil); open(); click(W.move)
+      assert(ns.unlocked and not W:IsShown())
+      open(); assert(W.move.label.txt == "Lock frames")
+      click(W.move); assert(not ns.unlocked and W:IsShown()); clean()''',
+    "a failed destination page leaves the previous page usable": r'''
+      login(nil); open(); local old = W.lists.maelstrom
+      local setting = ns.SETTINGS.minimapIcon
+      local kind = setting.kind; setting.kind = "missing control"
+      click(W.nav.general)
+      assert(W.page.key == "maelstrom" and old:IsShown() and W.scroll:GetScrollChild() == old)
+      assert(W.lists.general == nil and errors == 1)
+      setting.kind = kind
+      assert(go("general"):IsShown() and not old:IsShown() and errors == 1)''',
+    "a failed preview build can be retried": r'''
+      login(nil); open()
+      local clearcastingArt = ns.ClearcastingArt
+      ns.ClearcastingArt = function() error("preview build failed") end
+      go("clearcasting")
+      assert(W.stage.pages.clearcasting == nil and W.stage.caption.txt == "Preview unavailable" and errors == 1)
+      ns.ClearcastingArt = clearcastingArt
+      ns.RefreshWindow()
+      assert(W.stage.pages.clearcasting.host:IsVisible() and W.stage.caption.txt == "Preview" and errors == 1)''',
     "combat: a line says so and the buttons wait": r'''
       login(nil); open(); local list = go("general"); local reset = list.buttons.Reset
       assert(W.move.enabled and W.test.enabled and reset.enabled and not W.combatLine:IsShown())
@@ -289,6 +387,7 @@ TESTS = {
       local db = copy(V13); db.importUndo, db.probe, db.probeOn, db.setupPending, db.soundKit = {}, {}, true, true, 5
       db.windowPoint = { "CENTER", "UIParent", "CENTER", 7, 7 }
       login(db); local minimap = db.minimap; open(); local reset = go("general").buttons.Reset
+      ns.Count("beforeReset"); ns.ProbeNote("beforeReset", "old")
       click(reset); click(W.ask.no); assert(db.width == 300 and not W.ask:IsShown())
       click(reset); click(W.ask.yes); flush(); clean()
       assert(ns.db == db and StormwatchDB == db)
@@ -296,6 +395,9 @@ TESTS = {
       assert(db.minimap == minimap and minimap == minimapTable and minimap.hide == false and db.learnedIds[99] and db.setupPending and db.windowPoint[4] == 7)
       fire("PLAYER_LOGOUT")
       for _, k in ipairs({ "importUndo", "probe", "probeOn", "farseerCD", "soundKit" }) do assert(db[k] == nil, k) end
+      ns.RunProbe("on"); ns.Count("afterReset"); fire("PLAYER_LOGOUT")
+      local probe = db.probe.session
+      assert(probe.counters.beforeReset == nil and probe.notes.beforeReset == nil and probe.counters.afterReset == 1)
       db.point[4] = 50; assert(ns.DEFAULTS.point[4] == 0)
       fight(true); SlashCmdList.STORMWATCH("reset"); assert(db.point[4] == 50)''',
     "the test hides the window and brings it back": r'''
@@ -303,6 +405,26 @@ TESTS = {
       W:Hide(); SlashCmdList.STORMWATCH("test"); flush(); assert(not W:IsShown())
       open(); click(W.test); fight(true); flush(); assert(not W:IsShown()); fight(false); assert(W:IsShown())
       click(W.test); open(); W:Hide(); flush(); assert(not W:IsShown()); clean()''',
+    "a failed on-screen test restores the window and leaves no active preview": r'''
+      login(nil); open()
+      local findBoltButtons = ns.FindBoltButtons
+      ns.FindBoltButtons = function() error("test start failed") end
+      click(W.test); flush()
+      assert(W:IsShown() and not ns.previewing and not ns.previewToken and not ns.overlayHost.preview:IsShown())
+      assert(errors == 1)
+      ns.FindBoltButtons = findBoltButtons
+      click(W.test); assert(not W:IsShown() and ns.previewing)
+      flush(); assert(W:IsShown() and not ns.previewing and errors == 1)''',
+    "the timed reminder sample sits below the window and stops on disable": r'''
+      login(nil); open(); go("reminders")
+      local reminder = reminderFrame()
+      local strata = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
+      ns.ChangeSetting("remindSize", 40)
+      assert(reminder:IsVisible() and W:IsVisible())
+      assert(strata[reminder:GetFrameStrata()] < strata[W:GetFrameStrata()])
+      ns.ChangeSetting("reminders", false); assert(not reminder:IsShown())
+      ns.ChangeSetting("remindSize", 42); assert(reminder:IsShown())
+      flush(); assert(not reminder:IsShown()); clean()''',
     "canceling the color picker restores the old color": r'''
       login({ remindColor = "FF0a0B0c" }); open(); local swatch = go("reminders").controls.remindColor
       click(swatch); assert(ns.db.remindColor == "FF0a0B0c")

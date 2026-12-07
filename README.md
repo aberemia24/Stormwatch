@@ -72,7 +72,9 @@ The window also opens in combat. Most changes you make there show on your screen
 | `/swatch status` | Check that everything was built |
 | `/swatch reset` | Back to default settings |
 
-Right-click the minimap button to unlock the frames.
+Click **Move frames** in settings to close the window and drag the frames. When you're done, type
+`/swatch lock` or reopen settings and click **Lock frames**. You can also right-click the minimap
+button to unlock or lock the frames.
 
 ## Feedback
 
