@@ -98,10 +98,19 @@ local function obj(parent)
   function o:GetFont() return "FRIZ", 16, "" end
   function o:CreateFontString() return obj(self) end
   function o:CreateTexture() return obj(self) end
-  -- left, bottom on a 1920 x 1080 screen
+  -- left, bottom on a 1920 x 1080 screen, in the frame's own (scaled) units
   function o:Rect()
     local p, _, rp, x, y = unpack(self.point)
-    return 1920 * (FX[rp] or 0.5) + x - self.w * (FX[p] or 0.5), 1080 * (FY[rp] or 0.5) + y - self.h * (FY[p] or 0.5)
+    local s = self:GetScale()
+    return 1920 / s * (FX[rp] or 0.5) + (x or 0) - self.w * (FX[p] or 0.5), 1080 / s * (FY[rp] or 0.5) + (y or 0) - self.h * (FY[p] or 0.5)
+  end
+  function o:GetLeft() return (self:Rect()) end
+  function o:SetClampedToScreen(on) self.clamp = on end
+  function o:IsClampedToScreen() return self.clamp == true end
+  function o:SetFrameLevel(n) self.level = n end
+  function o:SetPropagateKeyboardInput(on)
+    assert(not combat, "key propagation changed in combat")
+    self.propagate = on
   end
   function o:GetCenter() local l, b = self:Rect() return l + self.w / 2, b + self.h / 2 end
   function o:GetTop() local _, b = self:Rect() return b + self.h end
@@ -120,6 +129,8 @@ function CreateFrame(kind, name, parent, template)
   return o
 end
 function GetTime() return now end
+keysDown = {}
+function IsKeyDown(key) return keysDown[key] == true end
 function GetLocale() return LOCALE end
 function InCombatLockdown() return combat end
 function UnitIsDeadOrGhost() return false end

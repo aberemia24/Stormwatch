@@ -15,6 +15,7 @@ local _, ns = ...
 ns.TRACKERS = {
 	{
 		key = "flameShock",
+		name = "Flame Shock",
 		ring = "time",
 		opt = "trackFlameShock",
 		unit = "target",
@@ -22,9 +23,17 @@ ns.TRACKERS = {
 		warn = true,
 		ids = { 8050, 8052, 8053, 10447, 10448, 29228 },
 	},
-	{ key = "stormstrike", opt = "trackStormstrike", unit = "target", filter = "HARMFUL|PLAYER", ids = { 17364 } },
+	{
+		key = "stormstrike",
+		name = "Stormstrike debuff",
+		opt = "trackStormstrike",
+		unit = "target",
+		filter = "HARMFUL|PLAYER",
+		ids = { 17364 },
+	},
 	{
 		key = "shield",
+		name = "Lightning / Water Shield",
 		ring = "stacks",
 		opt = "trackShield",
 		unit = "player",
@@ -33,10 +42,19 @@ ns.TRACKERS = {
 		count = true,
 		ids = { 324, 325, 905, 945, 8134, 10431, 10432, 25469, 25472, 408510, 52127 },
 	},
-	{ key = "farseer", opt = "trackFarseer", unit = "player", filter = "HELPFUL", cooldown = true, ids = { 425336 } },
+	{
+		key = "farseer",
+		name = "Rage of the Farseer",
+		opt = "trackFarseer",
+		unit = "player",
+		filter = "HELPFUL",
+		cooldown = true,
+		ids = { 425336 },
+	},
 	-- talent procs: shown only with the talent (buff IDs seen in game, build 71139)
 	{
 		key = "flurry",
+		name = "Flurry",
 		opt = "trackFlurry",
 		unit = "player",
 		filter = "HELPFUL",
@@ -47,6 +65,7 @@ ns.TRACKERS = {
 	},
 	{
 		key = "impStormstrike",
+		name = "Improved Stormstrike",
 		opt = "trackImpStormstrike",
 		unit = "player",
 		filter = "HELPFUL",
@@ -194,69 +213,47 @@ end
 -- STRIP
 --------------------------------------------------
 -- An icon detached from the bar: every icon in the "separate" layout, else
--- the ones with their own "Move separately" check. Every layout, unlock and
--- visibility path asks this.
+-- the ones with their own "Move separately" check. Every layout and move
+-- path asks this.
 function ns.IsFree(def)
 	local db = ns.db
 	return db.trackLayout == "separate" or db["trackFree_" .. def.key] == true
 end
 local IsFree = ns.IsFree
-local movables = {}
-
--- Drag support for a detached icon (moved on its own while unlocked). Its
--- position is saved as a point on UIParent, read from where it ends up on
--- screen, so it does not depend on what the frame was anchored to.
-local function MakeMovable(frame, key)
-	frame:SetMovable(true)
-	frame:SetClampedToScreen(true)
-	frame:RegisterForDrag("LeftButton")
-	frame:SetScript("OnDragStart", function(self)
-		self:StartMoving()
-	end)
-	frame:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		local x, y = self:GetCenter()
-		if x and y then
-			local p = { "CENTER", "UIParent", "BOTTOMLEFT", x, y }
-			ns.db.trackPoints[key] = p
-			self:ClearAllPoints()
-			self:SetPoint(p[1], UIParent, p[3], p[4], p[5])
-		end
-	end)
-	frame.mover = frame:CreateTexture(nil, "BACKGROUND")
-	frame.mover:SetPoint("TOPLEFT", -4, 4)
-	frame.mover:SetPoint("BOTTOMRIGHT", 4, -4)
-	frame.mover:SetColorTexture(0.2, 0.5, 1, 0.25)
-	frame.mover:Hide()
-	movables[key] = frame
-end
+local movables = {} -- tracker key -> its icon, while it is off the bar
 
 local function MakeStrip()
-	local db = ns.db
 	local host = CreateFrame("Frame", nil, UIParent)
-	host:SetSize(10, db.iconSize) -- sized by "Tracker icon size", not the overlay's scale
 	host:SetFrameStrata("MEDIUM")
 	host:SetClampedToScreen(true)
-	local p = db.trackPoint
-	host:SetPoint(p[1], p[2] or "UIParent", p[3], p[4], p[5])
-	host:SetMovable(true)
-	host:RegisterForDrag("LeftButton")
-	host:SetScript("OnDragStart", function(self)
-		self:StartMoving()
-	end)
-	host:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		local left, top = self:GetLeft(), self:GetTop()
-		if left and top then
-			db.trackPoint = { "TOPLEFT", "UIParent", "BOTTOMLEFT", left, top }
-		end
-	end)
-	host.mover = host:CreateTexture(nil, "BACKGROUND")
-	host.mover:SetPoint("TOPLEFT", -4, 4)
-	host.mover:SetPoint("BOTTOMRIGHT", 4, -4)
-	host.mover:SetColorTexture(0.2, 0.5, 1, 0.25)
-	host.mover:Hide()
 	return host
+end
+
+-- Put the bar at a saved point and hang it from its top left corner; returns
+-- that corner. Move mode saves the compact bar's corner. The default and older
+-- saves use another anchor, which has to be resolved against the full strip
+-- (every icon, also the detached ones).
+local function PlaceStrip(host, p)
+	local size, gap = host.iconSize, 4
+	local function SizeBar(count)
+		local length = math.max(1, count * (size + gap) - gap)
+		if host.vertical then
+			host:SetSize(size, length)
+		else
+			host:SetSize(length, size)
+		end
+	end
+	local savedEdge = p[1] == "TOPLEFT" and p[2] == "UIParent" and p[3] == "BOTTOMLEFT"
+	SizeBar(savedEdge and host.barCount or host.iconCount)
+	host:ClearAllPoints()
+	host:SetPoint(p[1], p[2] or "UIParent", p[3], p[4], p[5])
+	local left, top = host:GetLeft(), host:GetTop()
+	if left and top then
+		host:ClearAllPoints()
+		host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+	end
+	SizeBar(host.barCount)
+	return left, top
 end
 
 local function Edge(parent, layer, r, g, b, a)
@@ -482,26 +479,9 @@ function ns.BuildTracker()
 			end
 		end
 	end
-	local function SizeBar(count)
-		local length = math.max(1, count * step - gap)
-		if vertical then
-			host:SetSize(size, length)
-		else
-			host:SetSize(length, size)
-		end
-	end
-	-- The drag handler saves the compact bar's edge. Older saves used an
-	-- arbitrary anchor, which has to be resolved against the full strip.
-	local point = db.trackPoint
-	local savedEdge = point[1] == "TOPLEFT" and point[2] == "UIParent" and point[3] == "BOTTOMLEFT"
-	SizeBar(savedEdge and onBar or #shown)
-	local left, top = host:GetLeft(), host:GetTop()
-	if left and top then
-		host:ClearAllPoints()
-		host:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-	end
-	SizeBar(onBar)
-	host.barCount = onBar
+	host.iconSize, host.vertical = size, vertical -- sized by "Icon size", not the overlay's scale
+	host.iconCount, host.barCount = #shown, onBar
+	local left, top = PlaceStrip(host, db.trackPoint)
 	local n, nextSlot = 0, onBar
 	local screenWidth, screenHeight = UIParent:GetSize()
 	local function DetachedSlot(slot)
@@ -558,7 +538,8 @@ function ns.BuildTracker()
 				end
 				nextSlot = nextSlot + 1
 			end
-			MakeMovable(holder, def.key)
+			holder:SetClampedToScreen(true)
+			movables[def.key] = holder
 		else
 			if vertical then
 				holder:SetPoint("TOP", host, "TOP", 0, -n * step)
@@ -607,8 +588,8 @@ function ns.Traveling()
 end
 
 -- The whole strip hides while you are dead, a ghost, on a flight path or
--- flying: a red "shield missing" icon means nothing then. Unlock and the
--- preview keep it visible so it can still be placed.
+-- flying: a red "shield missing" icon means nothing then. Move mode and
+-- the test keep it visible so it can still be placed.
 function ns.UpdateStripAlpha()
 	if ns.trackHost then
 		local away = (UnitIsDeadOrGhost("player") or ns.Traveling()) and not ns.unlocked and not ns.previewing
@@ -637,12 +618,7 @@ end
 -- PRE-PULL REMINDERS (out of combat)
 --------------------------------------------------
 local reminder = CreateFrame("Frame", nil, UIParent)
-reminder:SetMovable(true)
 reminder:SetClampedToScreen(true)
-reminder:RegisterForDrag("LeftButton")
-reminder:SetScript("OnDragStart", function(self)
-	self:StartMoving()
-end)
 -- The frame takes the size of its text, so it hangs from the middle of its top
 -- edge: longer or extra lines then grow evenly to the sides and downward
 local function HangReminder()
@@ -650,16 +626,8 @@ local function HangReminder()
 	if x and top then
 		reminder:ClearAllPoints()
 		reminder:SetPoint("TOP", UIParent, "BOTTOMLEFT", x, top)
-		return x, top
 	end
 end
-reminder:SetScript("OnDragStop", function(self)
-	self:StopMovingOrSizing()
-	local x, top = HangReminder()
-	if x then
-		ns.db.remindPoint = { "TOP", "UIParent", "BOTTOMLEFT", x, top }
-	end
-end)
 reminder.text = reminder:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 reminder.text:SetPoint("CENTER")
 reminder.text:SetJustifyH("CENTER")
@@ -822,8 +790,9 @@ local function ShowReminder(lines)
 		local fs = reminder.text
 		fs:SetTextScale(1)
 		fs:SetText(text)
-		-- the frame is what the player drags: keep it as big as the text
+		-- its handle in move mode takes the frame's size: keep it as big as the text
 		reminder:SetSize(math.max(fs:GetStringWidth(), 40), math.max(fs:GetStringHeight(), 20))
+		ns.RefreshMovers()
 	end
 	reminder:Show()
 end
@@ -957,12 +926,13 @@ function ns.SampleReminder()
 end
 
 function ns.SetRemindersEnabled(on)
-	if on then
+	if on and not ns.unlocked then
 		ns.QueueReminders()
 		return
 	end
 	remindSample = nil
 	ns.UpdateReminders()
+	ns.RefreshMovers()
 end
 
 function ns.UpdateReminders()
@@ -974,7 +944,7 @@ function ns.UpdateReminders()
 		ShowReminder(ns.SampleLines())
 		return
 	end
-	if ns.unlocked and not InCombatLockdown() then
+	if ns.unlocked and db.reminders and not InCombatLockdown() then
 		ns.StillText(reminder.text)
 		ShowReminder({ { text = "Reminders (drag me)" } })
 		return
@@ -1011,15 +981,26 @@ function ns.UpdateReminders()
 	end
 end
 
-function ns.PlaceReminder()
-	ns.StyleReminder()
-	local p = ns.db.remindPoint
+local function PutReminder(p)
+	reminder:ClearAllPoints()
+	if p[1] == "TOP" and p[3] == "BOTTOMLEFT" then
+		reminder:SetPoint(p[1], UIParent, p[3], p[4], p[5]) -- saved by move mode
+		return
+	end
 	-- the default and points saved up to 1.2 belong to a fixed 260 x 20 frame
 	-- with the text at its top: place that, then hang the text from the same spot
+	local w, h = reminder:GetSize()
 	reminder:SetSize(260, 20)
-	reminder:ClearAllPoints()
 	reminder:SetPoint(p[1], p[2] or "UIParent", p[3], p[4], p[5])
 	HangReminder()
+	if w > 0 and h > 0 then
+		reminder:SetSize(w, h)
+	end
+end
+
+function ns.PlaceReminder()
+	ns.StyleReminder()
+	PutReminder(ns.db.remindPoint)
 end
 
 --------------------------------------------------
@@ -1130,28 +1111,73 @@ function ns.DumpAuras()
 	end
 end
 
-ns.AddUnlocker("unlock tracker bar", function(on)
-	local track = ns.trackHost
-	if track then
-		-- with every icon detached the bar is empty: nothing to drag there
-		local bar = on and (track.barCount or 0) > 0
-		track:EnableMouse(bar)
-		track.mover:SetShown(bar)
-	end
-end)
+--------------------------------------------------
+-- MOVE MODE
+--------------------------------------------------
+ns.AddMover({
+	key = "tracker",
+	name = "Tracker icons",
+	anchor = "TOPLEFT",
+	getFrame = function()
+		-- with every icon detached the bar is empty: nothing to move there
+		local host = ns.trackHost
+		return host and host.barCount > 0 and host or nil
+	end,
+	setPoint = function(p)
+		ns.db.trackPoint = p
+	end,
+	place = function(p)
+		if ns.trackHost then
+			PlaceStrip(ns.trackHost, p or ns.db.trackPoint)
+		end
+	end,
+	reset = function()
+		ns.db.trackPoint = ns.Copy(ns.DEFAULTS.trackPoint)
+	end,
+})
 
 for _, def in ipairs(ns.TRACKERS) do
 	local key = def.key
-	ns.AddUnlocker("unlock tracker icon " .. key, function(on)
-		local frame = movables[key]
-		if frame then
-			frame:EnableMouse(on)
-			frame.mover:SetShown(on)
-		end
-	end)
+	ns.AddMover({
+		key = "icon " .. key,
+		name = def.name,
+		anchor = "CENTER",
+		getFrame = function()
+			return movables[key]
+		end,
+		setPoint = function(p)
+			ns.db.trackPoints[key] = p
+		end,
+		place = function(p)
+			local holder = movables[key]
+			p = p or ns.db.trackPoints[key]
+			if holder and p then
+				holder:ClearAllPoints()
+				holder:SetPoint(p[1], UIParent, p[3], p[4] or 0, p[5] or 0)
+			elseif holder then
+				ns.BuildTracker() -- no position of its own: the builder finds a free one by the bar
+			end
+		end,
+		reset = function()
+			ns.db.trackPoints[key] = nil
+		end,
+	})
 end
 
-ns.AddUnlocker("unlock reminders", function(on)
-	reminder:EnableMouse(on)
-	ns.UpdateReminders() -- shows "drag me" while unlocked
-end)
+ns.AddMover({
+	key = "reminders",
+	name = "Reminders",
+	anchor = "TOP",
+	getFrame = function()
+		return ns.db.reminders and reminder or nil
+	end,
+	setPoint = function(p)
+		ns.db.remindPoint = p
+	end,
+	place = function(p)
+		PutReminder(p or ns.db.remindPoint)
+	end,
+	reset = function()
+		ns.db.remindPoint = ns.Copy(ns.DEFAULTS.remindPoint)
+	end,
+})

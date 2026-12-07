@@ -1,4 +1,4 @@
--- Minimap button (LibDBIcon): left click = settings, right click = unlock/lock
+-- Minimap button (LibDBIcon): left click = settings, right click = move mode on/off
 -- luacheck: read globals LibStub
 local _, ns = ...
 

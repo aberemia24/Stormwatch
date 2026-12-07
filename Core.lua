@@ -108,6 +108,7 @@ local function Copy(v)
 	end
 	return t
 end
+ns.Copy = Copy
 
 function ns.Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cff3fa9ffStormwatch|r " .. tostring(msg))
@@ -271,7 +272,7 @@ function ns.Rebuild()
 			ns.Run("reminder", ns.PlaceReminder)
 			ns.Run("reminders", ns.UpdateReminders)
 			ns.Run("glows", ns.RefreshGlows)
-			-- the new frames start locked and without preview: carry the modes over
+			-- the new frames start without sample art: carry the modes over
 			ns.Run("modes", ns.ReapplyModes)
 			ns.Run("visibility", ns.UpdateVisibility)
 		end)
@@ -300,6 +301,7 @@ end
 -- to it. Keys in ns.PRIVATE (Options.lua) are not settings and stay.
 function ns.ReplaceSettings(t)
 	local db = ns.db
+	ns.EndMove("replace") -- first: it may still save the position of a frame being dragged
 	for k in pairs(db) do
 		if not ns.PRIVATE[k] then
 			db[k] = nil
@@ -384,6 +386,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		self:RegisterUnitEvent("UNIT_AURA", "player")
 		ns.Rebuild()
 	elseif event == "PLAYER_REGEN_DISABLED" then
+		ns.Run("move end", ns.EndMove, "combat")
 		ns.UpdateVisibility()
 	elseif event == "UNIT_AURA" then
 		ns.RefreshContainers("player")

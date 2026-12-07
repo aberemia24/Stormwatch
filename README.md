@@ -30,7 +30,7 @@ with alerts you can't miss.
 | **Stormstrike ready** | In combat, Stormstrike glows on your action bar while it is off cooldown, with its own sound when it comes back. |
 | **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
 | **Talent procs** | Flurry (with its charges) and Improved Stormstrike, shown only if you have the talent and only while an enemy is selected. |
-| **Your layout** | Tracker icons in a row or a column, or move any icon (or all of them) on its own. |
+| **Your layout** | Tracker icons in a row or a column, or move any icon (or all of them) on its own. Every frame can be dragged or moved with the arrow keys, and snaps to the middle of the screen. |
 | **Stays out of the way** | Tracker icons and the "shield missing" reminder hide while you are dead, on a flight path or flying. |
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
 | **Settings with a preview** | Stormwatch has its own window. Each page shows a preview that changes as you change a setting. You can turn the overlay or all tracker icons off with one switch. |
@@ -68,13 +68,19 @@ The window also opens in combat. Most changes you make there show on your screen
 |---|---|
 | `/swatch` | Open the settings |
 | `/swatch test` | Show the 5-stack look for 5 seconds |
-| `/swatch unlock` / `lock` | Drag the frames where you want them |
+| `/swatch unlock` / `lock` | Start or stop moving the frames |
 | `/swatch status` | Check that everything was built |
 | `/swatch reset` | Back to default settings |
 
-Click **Move frames** in settings to close the window and drag the frames. When you're done, type
-`/swatch lock` or reopen settings and click **Lock frames**. You can also right-click the minimap
-button to unlock or lock the frames.
+To place the frames, click **Move frames** in the settings window or right-click the minimap button.
+Every frame that is turned on gets a box with its name:
+
+- Drag a box, or click it and use the arrow keys to move it by 1.
+- A box you drop near the line in the middle of the screen snaps to it. **Snap** turns that off.
+- **Center** puts the selected frame on the line. **Reset position** puts it back where it was by default.
+
+Click **Done** or press Esc when you're finished. If a fight starts first, the boxes go away and the frames
+stay where you put them.
 
 ## Feedback
 

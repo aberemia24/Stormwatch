@@ -365,24 +365,11 @@ local function MakeHost()
 	host:SetFrameStrata("MEDIUM")
 	host:SetClampedToScreen(true)
 	ns.PlaceScaled(host, db.point, db.scale)
-	host:SetMovable(true)
-	host:RegisterForDrag("LeftButton")
-	host:SetScript("OnDragStart", function(self)
-		self:StartMoving()
-	end)
-	host:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		db.point = ns.SavedPoint(self)
-	end)
-	-- our own (not game-driven) art for /swatch test and unlock mode
+	-- our own (not game-driven) art for /swatch test and move mode
 	host.preview = host:CreateTexture(nil, "ARTWORK")
 	host.preview:SetAllPoints()
 	host.preview:SetTexture(STAGES[ns.MAX])
 	host.preview:Hide()
-	host.mover = host:CreateTexture(nil, "BACKGROUND")
-	host.mover:SetAllPoints()
-	host.mover:SetColorTexture(0.2, 0.5, 1, 0.25)
-	host.mover:Hide()
 	return host
 end
 
@@ -653,22 +640,9 @@ function ns.BuildClearcasting()
 	host:SetScale(db.ccScale)
 	host:SetFrameStrata("BACKGROUND")
 	ns.PlaceScaled(host, db.ccPoint, db.ccScale)
-	host:SetMovable(true)
-	host:RegisterForDrag("LeftButton")
-	host:SetScript("OnDragStart", function(self)
-		self:StartMoving()
-	end)
-	host:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		db.ccPoint = ns.SavedPoint(self)
-	end)
-	host.mover = host:CreateTexture(nil, "BACKGROUND")
-	host.mover:SetAllPoints()
-	host.mover:SetColorTexture(1, 0.6, 0.1, 0.15)
-	host.mover:Hide()
 	host.preview = {}
 	ns.ccHost = host
-	-- preview copy (ours) for /swatch test
+	-- our own copy for /swatch test and move mode
 	local pl, pr = ns.ClearcastingArt(host, host)
 	pl:Hide()
 	pr:Hide()
@@ -690,7 +664,7 @@ function ns.BuildClearcasting()
 end
 
 --------------------------------------------------
--- TEST / UNLOCK (our own frames only)
+-- TEST / MOVE MODE (our own frames only)
 --------------------------------------------------
 local previewGlows = {}
 
@@ -726,17 +700,26 @@ local function PreviewGlow(btn, on)
 	end
 end
 
-local function ShowPreview(on)
-	ns.previewing = on or nil
-	local host = ns.overlayHost
-	if host then
-		host.preview:SetShown(on or ns.unlocked)
+-- Show or hide everything that stands in for the real thing during the test
+-- and move mode. Each part on its own, so a failure leaves no other one behind.
+function ns.UpdateSamples()
+	local on = (ns.unlocked or ns.previewing) == true
+	if ns.overlayHost then
+		ns.overlayHost.preview:SetShown(on)
 	end
 	if ns.ccHost then
 		for _, t in ipairs(ns.ccHost.preview) do
-			t:SetShown(on or ns.unlocked)
+			t:SetShown(on)
 		end
 	end
+	ns.Run("target icons", ns.UpdateTargetIcons)
+	ns.Run("reminders", ns.UpdateReminders)
+	ns.Run("visibility", ns.UpdateVisibility)
+end
+
+local function ShowPreview(on)
+	ns.previewing = on or nil
+	ns.UpdateSamples()
 	if not on then
 		for btn in pairs(previewGlows) do
 			PreviewGlow(btn, false)
@@ -747,9 +730,6 @@ local function ShowPreview(on)
 		end
 	end
 	ns.UpdateSSGlows()
-	ns.UpdateTargetIcons()
-	ns.UpdateReminders()
-	ns.UpdateVisibility()
 end
 
 local function FinishPreview()
@@ -780,61 +760,56 @@ function ns.Preview(seconds)
 	ns.Print(("showing the 5-stack look for %d seconds."):format(seconds))
 end
 
--- After a rebuild the new frames start locked and without preview
+-- After a rebuild the new frames start without sample art, and the handles of
+-- move mode still sit where the old frames were
 function ns.ReapplyModes()
 	if ns.unlocked then
-		ns.SetUnlocked(true, true)
+		ns.UpdateSamples()
+		ns.RefreshMovers()
 	end
 	if ns.previewing then
 		ShowPreview(true)
 	end
 end
 
--- Each part that can be dragged registers what unlock means for it
--- (mouse, mover tint, drag handlers); SetUnlocked only runs the list
-ns.unlockers = {}
-function ns.AddUnlocker(tag, fn)
-	ns.unlockers[#ns.unlockers + 1] = { tag = tag, fn = fn }
-end
-
-ns.AddUnlocker("unlock overlay", function(on)
-	local host = ns.overlayHost
-	if host then
-		host:EnableMouse(on)
-		host.mover:SetShown(on)
-		host.preview:SetShown(on)
-	end
-end)
-
-ns.AddUnlocker("unlock clearcasting", function(on)
-	local cc = ns.ccHost
-	if cc then
-		cc:EnableMouse(on)
-		cc.mover:SetShown(on)
-		for _, t in ipairs(cc.preview) do
-			t:SetShown(on or ns.previewing)
+ns.AddMover({
+	key = "overlay",
+	name = "Maelstrom overlay",
+	anchor = "CENTER",
+	getFrame = function()
+		return ns.overlayHost
+	end,
+	setPoint = function(p)
+		ns.db.point = p
+	end,
+	place = function(p)
+		local host = ns.overlayHost
+		if host then
+			ns.PlaceScaled(host, p or ns.db.point, host:GetScale())
 		end
-	end
-end)
+	end,
+	reset = function()
+		ns.db.point = ns.Copy(ns.DEFAULTS.point)
+	end,
+})
 
-function ns.SetUnlocked(on, quiet)
-	if InCombatLockdown() then
-		ns.Print("not in combat.")
-		return
-	end
-	ns.unlocked = on or nil
-	local failed = {}
-	for _, u in ipairs(ns.unlockers) do
-		if not ns.Run(u.tag, u.fn, on) then
-			failed[#failed + 1] = u.tag:gsub("^unlock ", "")
+ns.AddMover({
+	key = "clearcasting",
+	name = "Clearcasting",
+	anchor = "CENTER",
+	getFrame = function()
+		return ns.ccHost
+	end,
+	setPoint = function(p)
+		ns.db.ccPoint = p
+	end,
+	place = function(p)
+		local host = ns.ccHost
+		if host then
+			ns.PlaceScaled(host, p or ns.db.ccPoint, host:GetScale())
 		end
-	end
-	ns.UpdateTargetIcons()
-	ns.UpdateVisibility()
-	ns.Run("window", ns.RefreshWindow)
-	if #failed > 0 then
-		ns.Print("|cffff6060" .. (on and "unlock" or "lock") .. " failed for: " .. table.concat(failed, ", ") .. "|r")
-	elseif not quiet then
-		ns.Print(on and "unlocked: drag the frames, then /swatch lock." or "locked.")
-	end
-end
+	end,
+	reset = function()
+		ns.db.ccPoint = ns.Copy(ns.DEFAULTS.ccPoint)
+	end,
+})

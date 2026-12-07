@@ -63,10 +63,9 @@ TESTS = {
           assert(R:GetCenter() == x and R:GetTop() == top)
         end
       end
-      -- a drag may leave any anchor behind
-      R:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -100, 100); local x, top = R:GetCenter(), R:GetTop()
-      R.scripts.OnDragStop(R); ns.PlaceReminder(); imbue = 60000; ns.UpdateReminders()
-      assert(R:GetCenter() == x and R:GetTop() == top)''',
+      -- as move mode saves it
+      ns.db.remindPoint = { "TOP", "UIParent", "BOTTOMLEFT", 60, 500 }; ns.PlaceReminder(); imbue = 60000; ns.UpdateReminders()
+      assert(R:GetCenter() == 60 and R:GetTop() == 500)''',
     "the drag label holds still": r'''
       tick(0.5); ns.unlocked = true; ns.UpdateReminders(); tick(0.3); assert(has("drag me") and still())
       ns.SampleReminder(); tick(0.3); assert(not still())''',
@@ -77,7 +76,7 @@ TESTS = {
 
 
 def runtime(locale="enUS"):
-    lua = load(["Core.lua", "Tracker.lua"], f'LOCALE = "{locale}"; ns.AddUnlocker = function() end')
+    lua = load(["Core.lua", "Mover.lua", "Tracker.lua"], f'LOCALE = "{locale}"')
     lua.execute(SETUP)
     lua.execute("setup()")
     return lua

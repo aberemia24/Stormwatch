@@ -195,57 +195,38 @@ Choice("trackLayout", "Layout", {
 	{ "horizontal", "One row" },
 	{ "vertical", "One column" },
 	{ "separate", "Every icon on its own" },
-}, Rebuild, "On its own, an icon is dragged separately while the frames are unlocked.")
+}, Rebuild, "On its own, every icon gets its own place. Click Move frames to drag them.")
 Slider("iconSize", "Icon size", { 24, 64, 2 }, "%d", Rebuild)
 Toggle("expireAlert", "Highlight icons that run out", "The icon grows and pulses while it is about to expire.", Rebuild)
-local function Icon(opt, key, label, what, tip)
-	Toggle(opt, label, tip, Rebuild)
+local function Icon(key, what, tip)
+	local def = ns.TRACKER[key]
+	Toggle(def.opt, def.name, tip, Rebuild)
 	Toggle(
 		"trackFree_" .. key,
 		"Move " .. what .. " separately",
-		'Takes the icon off the bar so you can drag it on its own while the frames are unlocked. Always on with the layout "Every icon on its own".',
+		'Takes the icon off the bar so you can place it on its own with Move frames. Always on with the layout "Every icon on its own".',
 		Rebuild
 	)
 end
 Icon(
-	"trackFlameShock",
 	"flameShock",
-	"Flame Shock",
 	"Flame Shock",
 	"Border: yellow at half its time left, orange at a quarter, red when it is not on the target."
 )
 Icon(
-	"trackStormstrike",
 	"stormstrike",
-	"Stormstrike debuff",
 	"the Stormstrike debuff",
 	"+20% on your next Lightning Bolt or Earth Shock: cast the 5-stack Bolt inside it."
 )
+Icon("shield", "the shield", "Border: yellow at 2 charges, orange at 1, red when the shield is gone.")
+Icon("farseer", "Rage of the Farseer", "Buff time while active, then its cooldown.")
 Icon(
-	"trackShield",
-	"shield",
-	"Lightning / Water Shield",
-	"the shield",
-	"Border: yellow at 2 charges, orange at 1, red when the shield is gone."
-)
-Icon(
-	"trackFarseer",
-	"farseer",
-	"Rage of the Farseer",
-	"Rage of the Farseer",
-	"Buff time while active, then its cooldown."
-)
-Icon(
-	"trackFlurry",
 	"flurry",
-	"Flurry",
 	"Flurry",
 	"Shows the Flurry buff and its charges while an enemy is selected. Only with the Flurry talent."
 )
 Icon(
-	"trackImpStormstrike",
 	"impStormstrike",
-	"Improved Stormstrike",
 	"Improved Stormstrike",
 	"Shows the Improved Stormstrike buff while an enemy is selected. Only with the talent."
 )

@@ -24,7 +24,7 @@ local C = {
 local win -- nil until it is first opened
 
 --------------------------------------------------
--- PARTS (shared with Preview.lua)
+-- PARTS (shared with Preview.lua and Mover.lua)
 --------------------------------------------------
 local function Fill(parent, color, layer, sub)
 	local t = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub)
@@ -84,8 +84,6 @@ local function Diamond(parent, size)
 	return d
 end
 
-ns.UI = { COLORS = C, ART = ART, Text = Text, Diamond = Diamond }
-
 local function Hover(b)
 	b:HookScript("OnEnter", function(self)
 		Paint(self.edge, C.sky)
@@ -113,6 +111,17 @@ local function Enable(b, on)
 	b:SetEnabled(on)
 	b:SetAlpha(on and 1 or 0.4)
 end
+
+ns.UI = {
+	COLORS = C,
+	ART = ART,
+	Text = Text,
+	Diamond = Diamond,
+	Box = Box,
+	Paint = Paint,
+	Button = Button,
+	Enable = Enable,
+}
 
 local function Tooltip(frame, s)
 	if not s.tip then
@@ -536,11 +545,7 @@ local function BuildFoot()
 	foot:SetHeight(FOOT)
 	Fill(foot, C.ink):SetAllPoints()
 	win.move = Button(foot, "Move frames", 130, function()
-		local unlock = not ns.unlocked
-		ns.SetUnlocked(unlock)
-		if unlock and ns.unlocked then
-			win:Hide()
-		end
+		ns.SetUnlocked(not ns.unlocked)
 	end)
 	win.move:SetPoint("LEFT", 17, 0)
 	win.test = Button(foot, "Test on screen", 130, function()
@@ -635,13 +640,13 @@ local function Build()
 	end
 end
 
-local hiddenForTest = false
+local hiddenForTest, hiddenForMove = false, false
 
 function ns.ShowWindow()
 	if not ns.active then
 		return
 	end
-	hiddenForTest = false
+	hiddenForTest, hiddenForMove = false, false
 	if not win then
 		if not ns.Run("build window", Build) or not win.page then
 			-- half a window is no use: say so once (ns.Run did) and try again next time
@@ -705,6 +710,27 @@ end
 
 function ns.ShowWindowAfterTest()
 	if hiddenForTest then
+		ns.ShowWindow()
+	end
+end
+
+-- Move mode: out of the way meanwhile, back after Done or Esc. When it starts
+-- or ends during a test, the one that ends last brings the window back.
+function ns.HideWindowForMove()
+	hiddenForMove = hiddenForTest
+	hiddenForTest = false
+	if win and win:IsShown() then
+		win:Hide()
+		hiddenForMove = true
+	end
+end
+
+function ns.ShowWindowAfterMove(back)
+	local show = hiddenForMove and back
+	hiddenForMove = false
+	if show and ns.previewing then
+		hiddenForTest = true
+	elseif show then
 		ns.ShowWindow()
 	end
 end
