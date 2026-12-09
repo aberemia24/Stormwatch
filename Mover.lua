@@ -509,6 +509,9 @@ local function StartMove()
 	local started
 	local ok = ns.Run("move start", function()
 		ns.HideWindowForMove()
+		if ns.HideSetupForMove then
+			ns.HideSetupForMove()
+		end
 		if ns.UpdateSamples() then
 			mode.root:Show()
 			ResizeControls()
@@ -524,7 +527,7 @@ local function StartMove()
 end
 
 -- The one way out. reason: "done", "esc" or "failed" (it could not start), which
--- bring the settings window back, "lock", "combat" or "replace" (every setting
+-- bring the settings window or the setup back, "lock", "combat" or "replace" (every setting
 -- is about to change).
 -- Must also work in combat: it only touches our own plain frames and the
 -- sample art; the real frame is placed by ns.AfterCombat.
@@ -537,7 +540,11 @@ function ns.EndMove(reason)
 	wipe(held)
 	mode.root:Hide()
 	ns.Run("move samples", ns.UpdateSamples)
-	ns.Run("window", ns.ShowWindowAfterMove, reason == "done" or reason == "esc" or reason == "failed")
+	local back = reason == "done" or reason == "esc" or reason == "failed"
+	ns.Run("window", ns.ShowWindowAfterMove, back)
+	if ns.ShowSetupAfterMove then
+		ns.Run("setup", ns.ShowSetupAfterMove, back, reason)
+	end
 	ns.Run("window", ns.RefreshWindow)
 	if reason == "combat" then
 		ns.Print("combat started: move mode is over, the frames stay where you put them.")

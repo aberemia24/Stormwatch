@@ -345,6 +345,8 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 
+local setupTimer = false -- the setup's wait after the first loading screen started
+
 local BAR_EVENTS = {
 	ACTIONBAR_SLOT_CHANGED = true,
 	ACTIONBAR_PAGE_CHANGED = true,
@@ -356,7 +358,11 @@ local BAR_EVENTS = {
 
 frame:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
-		StormwatchDB = StormwatchDB or {}
+		-- a new install, whatever the class: the defaults below are saved for
+		-- every class, so later "no settings" can't tell a new player apart
+		if StormwatchDB == nil then
+			StormwatchDB = { setupPending = true }
+		end
 		-- 1.1 saved the 5-stack sound as a kit ID: keep that choice
 		if StormwatchDB.alertSound == nil and StormwatchDB.soundKit ~= nil then
 			for _, snd in ipairs(ns.SOUNDS) do
@@ -404,6 +410,14 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		ns.Run("learn", ns.LearnMaelstrom)
 		ns.UpdateVisibility()
 	elseif BAR_EVENTS[event] then
+		-- the first-time setup, once the first loading screen is over (it closes
+		-- the game's windows) and out of combat
+		if event == "PLAYER_ENTERING_WORLD" and not setupTimer and ns.db.setupPending and ns.OpenSetupAtLogin then
+			setupTimer = true
+			C_Timer.After(1, function()
+				ns.AfterCombat("setup", ns.OpenSetupAtLogin)
+			end)
+		end
 		ns.ButtonsChanged()
 	end
 end)

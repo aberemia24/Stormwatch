@@ -23,5 +23,6 @@ Tracker.lua
 Options.lua
 Preview.lua
 Window.lua
+Setup.lua
 Minimap.lua
 Probe.lua

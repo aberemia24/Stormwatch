@@ -297,6 +297,76 @@ function BUILD.reminders(f)
 	end
 end
 
+-- The setup's first step: everything it can switch on, at 5 stacks
+function BUILD.setup(f)
+	local over = CreateFrame("Frame", nil, f)
+	over:SetSize(256, 128)
+	over:SetScale(0.6)
+	over:SetPoint("CENTER", -300 / 0.6, 14 / 0.6)
+	local art = over:CreateTexture(nil, "ARTWORK")
+	art:SetAllPoints()
+	art:SetTexture(ns.STAGES[ns.MAX])
+	local bolt = SpellIcon(f, ns.BOLT_ID, 46)
+	bolt:SetPoint("CENTER", -170, 14)
+	local strike = SpellIcon(f, ns.SS_ID, 46)
+	strike:SetPoint("CENTER", -105, 14)
+	local icons = {}
+	for i, key in ipairs({ "flameShock", "shield" }) do
+		local sample = SAMPLE[key]
+		local icon = SpellIcon(f, ns.TRACKER[key].ids[1], 36)
+		icon:SetPoint("CENTER", -30 + (i - 1) * 42, 14)
+		local c = sample.border or DARK
+		icon.border:SetColorTexture(c[1], c[2], c[3])
+		local text =
+			icon:CreateFontString(nil, "OVERLAY", sample.count and "NumberFontNormalSmall" or "NumberFontNormal")
+		if sample.count then
+			text:SetPoint("BOTTOMRIGHT", -1, 2)
+		else
+			text:SetPoint("CENTER")
+		end
+		text:SetText(sample.count or sample.time)
+		icons[i] = icon
+	end
+	local digits = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+	digits:SetPoint("CENTER", 80, 14)
+	local cc = CreateFrame("Frame", nil, f)
+	cc:SetSize(400, 256)
+	cc:SetScale(0.24)
+	cc:SetPoint("CENTER", 250 / 0.24, 14 / 0.24)
+	ns.ClearcastingArt(cc, cc)
+	local holder = CreateFrame("Frame", nil, f)
+	holder:SetSize(1, 1)
+	holder:SetPoint("BOTTOM", 0, 26)
+	local text = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	text:SetPoint("CENTER")
+	f.overlay, f.bolt, f.strike, f.icons, f.digits, f.cc, f.reminder = over, bolt, strike, icons, digits, cc, holder
+
+	return function()
+		local db = ns.db
+		over:SetShown(db.overlay)
+		SetGlow(bolt, db.glow)
+		SetGlow(strike, db.ssAlert)
+		for _, icon in ipairs(icons) do
+			icon:SetShown(db.tracker)
+		end
+		local showNumber, colored = false, false
+		if db.shieldNumber then
+			showNumber, colored = ns.HasCountFormatter()
+		end
+		digits:SetShown(showNumber)
+		if showNumber then
+			ns.ShieldFont(digits, 40)
+			digits:SetText(colored and "|cffffd11a2|r" or "2")
+		end
+		cc:SetShown(db.cc)
+		ns.FontRemindText(text)
+		text:SetText(ns.RemindText(ns.SampleLines(), 0))
+		holder:SetScale(math.min(0.6, 600 / math.max(1, text:GetStringWidth())))
+		holder:SetShown(db.reminders)
+		return "at 5 stacks"
+	end
+end
+
 function BUILD.general(f)
 	local logo = f:CreateTexture(nil, "ARTWORK")
 	logo:SetSize(128, 128)

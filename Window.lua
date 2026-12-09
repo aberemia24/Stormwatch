@@ -114,6 +114,7 @@ end
 
 ns.UI = {
 	COLORS = C,
+	Fill = Fill,
 	ART = ART,
 	Text = Text,
 	Diamond = Diamond,
@@ -333,6 +334,8 @@ end
 -- PAGES
 --------------------------------------------------
 -- One setting or button; returns its height
+-- (entry: a setting's key, { header }, a button, or { key, label }: a setting
+-- under another name)
 local function AddRow(list, entry, y)
 	if not ns.Offered(entry) then
 		return 0
@@ -342,8 +345,13 @@ local function AddRow(list, entry, y)
 		h:SetPoint("BOTTOMLEFT", list, "TOPLEFT", 20, -y - HEAD + 6)
 		return HEAD
 	end
-	local isButton = type(entry) == "table"
+	local renamed = type(entry) == "table" and entry.key ~= nil
+	local isButton = type(entry) == "table" and not renamed
 	local s = isButton and entry or ns.SETTINGS[entry]
+	if renamed then
+		s = setmetatable({ label = entry.label }, { __index = ns.SETTINGS[entry.key] })
+		entry = entry.key
+	end
 	local row = CreateFrame("Frame", nil, list)
 	row:SetPoint("TOPLEFT", 20, -y)
 	row:SetPoint("TOPRIGHT", -24, -y)
@@ -379,8 +387,8 @@ local function AddRow(list, entry, y)
 	return ROW
 end
 
-local function BuildPage(list, page)
-	list:SetWidth(WIDTH - NAV - 2)
+local function BuildPage(list, page, width)
+	list:SetWidth(width or WIDTH - NAV - 2)
 	list.controls, list.show, list.buttons, list.noCombat = {}, {}, {}, {}
 	local y = 6
 	for _, entry in ipairs(page.rows) do
@@ -389,6 +397,9 @@ local function BuildPage(list, page)
 	list.height = y + 16
 	list:SetHeight(list.height)
 end
+
+-- the setup builds its lists the same way
+ns.UI.BuildRows = BuildPage
 
 local function ScrollTo(v)
 	local range = math.max(0, win.lists[win.page.key].height - win.scroll.height)
@@ -661,6 +672,10 @@ function ns.ShowWindow()
 			return
 		end
 	end
+	-- never both open (only once there is a window to show instead)
+	if ns.CloseSetup then
+		ns.Run("setup", ns.CloseSetup)
+	end
 	if not win:IsShown() then
 		-- whole on small screens and with a large UI scale
 		local scale = math.min(1, UIParent:GetWidth() / (WIDTH + 20), UIParent:GetHeight() / (HEIGHT + 20))
@@ -697,6 +712,21 @@ end
 function ns.SettingsReplaced()
 	ClosePicker(false)
 	ns.RefreshWindow()
+	if ns.RefreshSetup then
+		ns.Run("setup", ns.RefreshSetup)
+	end
+end
+
+function ns.IsWindowShown()
+	return win ~= nil and win:IsShown()
+end
+
+-- The setup opens: the window goes, and nothing brings it back by itself
+function ns.HideWindow()
+	hiddenForTest, hiddenForMove = false, false
+	if win then
+		win:Hide()
+	end
 end
 
 function ns.AskReset()

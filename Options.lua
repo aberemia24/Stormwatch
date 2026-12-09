@@ -331,12 +331,16 @@ function ns.ChangeSetting(key, value)
 		ns.Run("setting " .. key, s.apply, value)
 	end
 	ns.Run("window", ns.RefreshWindow)
+	if ns.RefreshSetup then
+		ns.Run("setup", ns.RefreshSetup)
+	end
 end
 
 --------------------------------------------------
 -- PAGES
 --------------------------------------------------
--- rows: a setting's key, { header }, or { label, button, onClick }, where
+-- rows: a setting's key, { header }, { key, label } (a setting under another
+-- name, used by the setup), or { label, button, onClick }, where
 -- noCombat disables the button in combat. A row (or setting) with offered()
 -- is left out while that returns false.
 -- The page's diamond is lit while one of onKeys is on (and mainKey, when the
@@ -402,6 +406,14 @@ ns.PAGES = {
 			"minimapIcon",
 			{ header = "Start over" },
 			{
+				label = "Run the first-time setup again",
+				button = "Open setup",
+				noCombat = true,
+				onClick = function()
+					ns.OpenSetup()
+				end,
+			},
+			{
 				label = "Reset all settings",
 				button = "Reset",
 				noCombat = true,
@@ -427,7 +439,7 @@ end
 
 -- Is this row (a key or a table) on the page now?
 function ns.Offered(entry)
-	local s = type(entry) == "table" and entry or ns.SETTINGS[entry]
+	local s = type(entry) == "table" and (entry.key and ns.SETTINGS[entry.key] or entry) or ns.SETTINGS[entry]
 	return not s.offered or s.offered() == true
 end
 

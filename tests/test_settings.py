@@ -109,7 +109,7 @@ TESTS = {
       assert(ns.db.alertSound == "alarmClock" and ns.db.overlay and ns.db.tracker)
       for k in pairs(ns.DEFAULTS) do assert(ns.db[k] ~= nil, k) end''',
     "every way in opens the window": r'''
-      login(nil)
+      login({})
       assert(StormwatchWindow == nil and #menuButtons == 1 and menuButtons[1].text == "Open Stormwatch")
       for _, way in ipairs({
         function() SlashCmdList.STORMWATCH("") end, Stormwatch_OnAddonCompartmentClick,
