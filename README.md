@@ -39,6 +39,7 @@ Every feature is about what an Enhancement Shaman needs in a fight.
 | **Quick setup** | The first time you log in on a shaman, three short steps: what you want to see, the sounds, and where the frames go. |
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
 | **Settings with a preview** | Stormwatch has its own window. Each page shows a preview that changes as you change a setting. You can turn the overlay or all tracker icons off with one switch. |
+| **Share your setup** | Export your settings as text, frame positions included, and paste someone else's to use theirs. If you don't like the result, **Undo import** brings your old settings back. |
 | **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. Choose the text's size, font, outline, colors and effect (pulse, bounce, blink and more). |
 
 It works **in combat**, including the parts the game normally hides from addons:
@@ -98,6 +99,17 @@ Every frame that is turned on gets a box with its name:
 
 Click **Done** or press Esc when you're finished. If a fight starts first, the boxes go away and the frames
 stay where you put them.
+
+### Sharing settings
+
+On the General page, **Export** shows your settings as text. Press Ctrl+C to copy it, then paste it wherever
+you share it. To use someone else's, click **Import**, paste their text with Ctrl+V and click **Import** again.
+This replaces all your settings, including where the frames are. A frame placed in the middle of the screen
+stays in the middle on a wider or narrower screen, and every frame stays on your screen.
+
+If some of the values can't be used here, you get the default for those and a line that says how many.
+**Undo import** goes back to the settings you had just before the last import, also after a /reload.
+Import and Undo wait until the fight ends.
 
 ## Feedback
 

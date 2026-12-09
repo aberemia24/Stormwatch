@@ -166,7 +166,7 @@ TESTS = {
       assert(rowTop >= offset and rowTop + last:GetHeight() <= offset + scroll.height)
       scroll.bar:SetValue(0); assert(scroll:GetVerticalScroll() == 0)
       scroll.bar:SetValue(offset); assert(scroll:GetVerticalScroll() == offset)
-      go("general"); assert(scroll:GetVerticalScroll() == 0 and not scroll.bar:IsShown()); clean()''',
+      go("clearcasting"); assert(scroll:GetVerticalScroll() == 0 and not scroll.bar:IsShown()); clean()''',
     "a change in combat builds its frames after it": r'''
       login(nil); open(); fight(true); local old = ns.overlayHost
       ns.ChangeSetting("scale", 2); flush(); assert(ns.overlayHost == old)

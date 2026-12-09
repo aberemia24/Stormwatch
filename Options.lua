@@ -336,12 +336,23 @@ function ns.ChangeSetting(key, value)
 	end
 end
 
+-- Settings as text (Share.lua) needs the game's encoder
+local function CanShare()
+	return ns.CanShare()
+end
+local function ShareNote()
+	if not ns.CanShare() then
+		return "Not possible in this game client"
+	end
+end
+
 --------------------------------------------------
 -- PAGES
 --------------------------------------------------
 -- rows: a setting's key, { header }, { key, label, auditionCurrent } (a setup
 -- setting with custom presentation), or { label, button, onClick }, where
--- noCombat disables the button in combat. A row (or setting) with offered()
+-- noCombat disables the button in combat, and enabled() while it returns false;
+-- note can be a function. A row (or setting) with offered()
 -- is left out while that returns false.
 -- The page's diamond is lit while one of onKeys is on (and mainKey, when the
 -- page has a switch above them all), or one of ownKeys, which mainKey does not
@@ -404,6 +415,37 @@ ns.PAGES = {
 		name = "General",
 		rows = {
 			"minimapIcon",
+			{ header = "Settings as text" },
+			{
+				label = "Copy your settings to share them",
+				button = "Export",
+				note = ShareNote,
+				enabled = CanShare,
+				onClick = function()
+					ns.ShowExport()
+				end,
+			},
+			{
+				label = "Paste settings from someone else",
+				button = "Import",
+				note = ShareNote,
+				noCombat = true,
+				enabled = CanShare,
+				onClick = function()
+					ns.ShowImport()
+				end,
+			},
+			{
+				label = "Go back to the settings from before the last import",
+				button = "Undo import",
+				noCombat = true,
+				enabled = function()
+					return ns.CanUndoImport()
+				end,
+				onClick = function()
+					ns.AskUndoImport()
+				end,
+			},
 			{ header = "Start over" },
 			{
 				label = "Run the first-time setup again",

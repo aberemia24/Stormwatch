@@ -21,6 +21,7 @@ Native.lua
 Stormstrike.lua
 Tracker.lua
 Options.lua
+Share.lua
 Preview.lua
 Window.lua
 Setup.lua

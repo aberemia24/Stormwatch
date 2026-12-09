@@ -334,6 +334,17 @@ function CONTROL.color(row, key)
 	end
 end
 
+-- Buttons that wait for the end of combat (noCombat) or for something to do (isOn)
+local function ButtonOn(b)
+	return not (b.noCombat and win.combat) and (not b.isOn or b.isOn() == true)
+end
+
+local function UpdateButtons()
+	for _, b in ipairs(win.noCombat) do
+		Enable(b, ButtonOn(b))
+	end
+end
+
 --------------------------------------------------
 -- PAGES
 --------------------------------------------------
@@ -366,10 +377,14 @@ local function AddRow(list, entry, y)
 	line:SetHeight(1)
 	line:SetPoint("BOTTOMLEFT")
 	line:SetPoint("BOTTOMRIGHT")
+	local noteText = s.note
+	if type(noteText) == "function" then
+		noteText = noteText()
+	end
 	local label = Text(row, "GameFontHighlight", C.text, s.label)
-	label:SetPoint("LEFT", 0, s.note and 7 or 0)
-	if s.note then
-		local note = Text(row, "GameFontHighlightSmall", C.dim, s.note)
+	label:SetPoint("LEFT", 0, noteText and 7 or 0)
+	if noteText then
+		local note = Text(row, "GameFontHighlightSmall", C.dim, noteText)
 		note:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
 	end
 	row:EnableMouse(true)
@@ -377,7 +392,8 @@ local function AddRow(list, entry, y)
 	if isButton then
 		local b = Button(row, s.button, 120, s.onClick)
 		b:SetPoint("RIGHT")
-		if s.noCombat then
+		b.noCombat, b.isOn = s.noCombat, s.enabled
+		if s.noCombat or s.enabled then
 			list.noCombat[#list.noCombat + 1] = b
 		end
 		list.buttons[s.button] = b
@@ -428,7 +444,7 @@ local function ShowPage(page)
 		end
 		for _, b in ipairs(list.noCombat) do
 			win.noCombat[#win.noCombat + 1] = b
-			Enable(b, not win.combat)
+			Enable(b, ButtonOn(b))
 		end
 		win.lists[page.key] = list
 	end
@@ -450,9 +466,7 @@ end
 -- What rebuilds or moves frames right away has to wait for the end of combat
 local function SetCombat(on)
 	win.combat = on
-	for _, b in ipairs(win.noCombat) do
-		Enable(b, not on)
-	end
+	UpdateButtons()
 	win.combatLine:SetShown(on)
 	if on then
 		win.ask:Hide()
@@ -572,6 +586,7 @@ local function BuildFoot()
 		ns.Preview(5)
 	end)
 	win.test:SetPoint("LEFT", win.move, "RIGHT", 10, 0)
+	win.move.noCombat, win.test.noCombat = true, true
 	win.noCombat = { win.move, win.test }
 	win.done = Button(foot, "Done", 110, function()
 		win:Hide()
@@ -621,6 +636,174 @@ local function Ask(text, yes, onYes)
 	win.ask:Show()
 end
 
+--------------------------------------------------
+-- SETTINGS AS TEXT (Share.lua): one box for export and import, made on first use
+--------------------------------------------------
+local function ShareMessage(text, good)
+	local c = good and C.sky or C.gold
+	win.share.message:SetTextColor(c[1], c[2], c[3])
+	win.share.message:SetText(text or "")
+end
+
+-- keeps the cursor in view while the text scrolls
+local function FollowCursor(scroll, y, h)
+	local top, height = scroll:GetVerticalScroll(), scroll:GetHeight()
+	y = -y
+	if y < top then
+		scroll:SetVerticalScroll(y)
+	elseif y + h > top + height then
+		scroll:SetVerticalScroll(y + h - height)
+	end
+end
+
+local function UndoImport()
+	if ns.UndoImport() and win.share and win.share:IsShown() then
+		ShareMessage("The settings from before the import are back.", true)
+	end
+end
+
+local function AskUndoImport()
+	Ask("Go back to the settings from before the last import?", "Undo import", UndoImport)
+end
+
+local function BuildShare()
+	local share = CreateFrame("Frame", nil, win)
+	share:Hide() -- until it is whole
+	share:SetAllPoints()
+	share:SetFrameLevel(win:GetFrameLevel() + 50) -- under the questions
+	share:EnableMouse(true)
+	share:EnableMouseWheel(true)
+	local shade = share:CreateTexture(nil, "BACKGROUND")
+	shade:SetAllPoints()
+	shade:SetColorTexture(0, 0, 0, 0.7)
+	local box = CreateFrame("Frame", nil, share)
+	box:SetSize(600, 380)
+	box:SetPoint("CENTER")
+	Box(box, C.deep, C.sky)
+	share.title = Text(box, "GameFontNormalLarge", C.sky)
+	share.title:SetPoint("TOPLEFT", 20, -18)
+	share.hint = Text(box, "GameFontHighlight", C.text)
+	share.hint:SetPoint("TOPLEFT", share.title, "BOTTOMLEFT", 0, -8)
+
+	local field = CreateFrame("Frame", nil, box)
+	field:SetPoint("TOPLEFT", 20, -70)
+	field:SetPoint("BOTTOMRIGHT", -20, 100)
+	Box(field, C.ink, C.line)
+	local scroll = CreateFrame("ScrollFrame", nil, field)
+	scroll:SetPoint("TOPLEFT", 8, -8)
+	scroll:SetPoint("BOTTOMRIGHT", -8, 8)
+	local edit = CreateFrame("EditBox", nil, scroll)
+	edit:SetMultiLine(true)
+	edit:SetAutoFocus(false)
+	edit:SetFontObject("ChatFontNormal")
+	edit:SetWidth(544)
+	edit:SetHeight(200)
+	scroll:SetScrollChild(edit)
+	edit:SetScript("OnEscapePressed", function(self)
+		self:ClearFocus()
+	end)
+	edit:SetScript("OnCursorChanged", function(_, _, y, _, h)
+		FollowCursor(scroll, y, h)
+	end)
+	-- the export text can be selected and copied, not changed
+	edit:SetScript("OnTextChanged", function(self, byUser)
+		if byUser and share.mode == "export" and share.text then
+			self:SetText(share.text)
+			self:HighlightText()
+		end
+	end)
+	-- the whole export text stays selected, so Ctrl+C copies all of it
+	local function SelectExport(self)
+		if share.mode == "export" and share.text then
+			self:HighlightText()
+		end
+	end
+	edit:SetScript("OnEditFocusGained", SelectExport)
+	edit:SetScript("OnMouseUp", SelectExport)
+	scroll:EnableMouseWheel(true)
+	scroll:SetScript("OnMouseWheel", function(self, delta)
+		local range = self:GetVerticalScrollRange() or 0
+		self:SetVerticalScroll(math.max(0, math.min(range, self:GetVerticalScroll() - delta * 20)))
+	end)
+	field:EnableMouse(true)
+	field:SetScript("OnMouseDown", function()
+		edit:SetFocus()
+	end)
+	share.edit = edit
+
+	share.message = Text(box, "GameFontHighlight", C.gold)
+	share.message:SetPoint("TOPLEFT", field, "BOTTOMLEFT", 0, -10)
+	share.message:SetPoint("TOPRIGHT", field, "BOTTOMRIGHT", 0, -10)
+	share.message:SetJustifyH("LEFT")
+
+	share.import = Button(box, "Import", 130, function()
+		local ok, msg = ns.ImportSettings(edit:GetText())
+		if ok then
+			edit:SetText("") -- a second click must not import again and lose the undo copy
+		end
+		ShareMessage(msg, ok)
+	end, C.gold)
+	share.import:SetPoint("BOTTOMLEFT", 20, 20)
+	share.import.noCombat, share.import.isOn = true, ns.CanShare
+	share.undo = Button(box, "Undo import", 130, AskUndoImport)
+	share.undo:SetPoint("LEFT", share.import, "RIGHT", 10, 0)
+	share.undo.noCombat, share.undo.isOn = true, ns.CanUndoImport
+	share.close = Button(box, "Close", 110, function()
+		share:Hide()
+	end)
+	share.close:SetPoint("BOTTOMRIGHT", -20, 20)
+	share:SetScript("OnHide", function()
+		edit:ClearFocus()
+	end)
+	win.noCombat[#win.noCombat + 1] = share.import
+	win.noCombat[#win.noCombat + 1] = share.undo
+	win.share = share
+	UpdateButtons()
+end
+
+local function OpenShare(mode)
+	if not win.share then
+		BuildShare()
+	end
+	local share = win.share
+	share.mode, share.text = mode, nil
+	share.import:SetShown(mode == "import")
+	share.undo:SetShown(mode == "import")
+	ShareMessage("")
+	share.edit:SetText("")
+	if mode == "export" then
+		share.title:SetText("Export settings")
+		local text, err = ns.ExportSettings()
+		share.text = text
+		share.hint:SetText(text and "Press Ctrl+C to copy, then share the text. Frame positions are included." or "")
+		share.edit:SetText(text or "")
+		if not text then
+			ShareMessage(err)
+		end
+	else
+		share.title:SetText("Import settings")
+		share.hint:SetText("Paste the text with Ctrl+V, then click Import. This replaces all your settings.")
+	end
+	share:Show()
+	share.edit:SetFocus()
+	if share.text then
+		share.edit:HighlightText()
+	end
+	UpdateButtons()
+end
+
+function ns.ShowExport()
+	OpenShare("export")
+end
+
+function ns.ShowImport()
+	OpenShare("import")
+end
+
+function ns.AskUndoImport()
+	AskUndoImport()
+end
+
 local function Build()
 	win = CreateFrame("Frame", "StormwatchWindow", UIParent)
 	win:Hide()
@@ -652,6 +835,9 @@ local function Build()
 			return -- only the whole interface was hidden (Alt+Z)
 		end
 		self.ask:Hide()
+		if self.share then
+			self.share:Hide()
+		end
 		ClosePicker(true)
 	end)
 	SetCombat(InCombatLockdown())
@@ -711,6 +897,7 @@ function ns.RefreshWindow()
 		b.diamond:SetLit(ns.PageLit(page))
 	end
 	win.move.label:SetText(ns.unlocked and "Lock frames" or "Move frames")
+	UpdateButtons()
 	ns.Run("preview", ns.UpdatePreview, win.stage, win.page.key)
 end
 

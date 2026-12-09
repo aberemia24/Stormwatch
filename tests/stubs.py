@@ -88,6 +88,7 @@ local function obj(parent)
   end  function o:SetAlpha(a) self.alpha = a end
   function o:SetTextScale(a) self.scale = a end
   function o:SetText(a) self.txt = tostring(a); self.sets = (self.sets or 0) + 1 end
+  function o:GetText() return self.txt end
   function o:SetPoint(...) self.point = { ... } end
   function o:SetFrameStrata(s) self.strata = s end
   function o:SetSize(w, h) self.w, self.h = w, h end
