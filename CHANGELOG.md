@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.0
+
+- Stormwatch has its own settings window. Each page shows a preview that changes as you change a setting,
+  and a diamond next to each page shows whether anything on it is turned on. Open it with the minimap button
+  or /swatch; it also opens in combat.
+- You can turn the overlay or all tracker icons off with one switch.
+- Moving frames is easier: every frame that is turned on gets a box with its name. Drag it, or click it and use
+  the arrow keys. A box dropped near the middle of the screen snaps to the center line. Center and
+  Reset position work on the selected frame. If a fight starts, the boxes go away and the frames keep their place.
+- New: a big shield number. Your Lightning or Water Shield charges as a large number you can place anywhere:
+  white at 3 or more, yellow at 2, orange at 1. It is off at first; turn it on in the Tracker icons page.
+  It hides while you are dead, on a flight path or flying, like the tracker icons.
+- New players get a short setup the first time they log in on a shaman: what to show, the sounds, and where
+  the frames go. Run it again any time with Open setup on the General page.
+- Your settings and frame positions from 1.3 are kept.
+
 ## 1.3.0
 
 - The pre-pull reminder text ("Lightning Shield missing" and so on) is now bigger, outlined and pulses, so
