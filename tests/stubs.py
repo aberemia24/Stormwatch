@@ -49,6 +49,12 @@ local function obj(parent)
   function o:GetParent() return self.parent end
   function o:GetFrameLevel() return 1 end
   function o:SetEnabled(on) self.enabled = on end
+  function o:EnableKeyboard(on) self.keyboard = on end
+  function o:EnableMouse(on) self.mouse = on end
+  function o:RegisterForDrag(...)
+    self.dragButtons = {}
+    for _, button in ipairs({ ... }) do self.dragButtons[button] = true end
+  end
   function o:SetScale(s) self.frameScale = s end
   function o:GetScale() return self.frameScale or 1 end
   function o:GetSize() return self.w, self.h end
@@ -98,11 +104,12 @@ local function obj(parent)
   function o:GetFont() return "FRIZ", 16, "" end
   function o:CreateFontString() return obj(self) end
   function o:CreateTexture() return obj(self) end
-  -- left, bottom on a 1920 x 1080 screen, in the frame's own (scaled) units
+  -- left, bottom on the current screen, in the frame's own (scaled) units
   function o:Rect()
     local p, _, rp, x, y = unpack(self.point)
     local s = self:GetScale()
-    return 1920 / s * (FX[rp] or 0.5) + (x or 0) - self.w * (FX[p] or 0.5), 1080 / s * (FY[rp] or 0.5) + (y or 0) - self.h * (FY[p] or 0.5)
+    return UIParent:GetWidth() / s * (FX[rp] or 0.5) + (x or 0) - self.w * (FX[p] or 0.5),
+      UIParent:GetHeight() / s * (FY[rp] or 0.5) + (y or 0) - self.h * (FY[p] or 0.5)
   end
   function o:GetLeft() return (self:Rect()) end
   function o:SetClampedToScreen(on) self.clamp = on end

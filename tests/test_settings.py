@@ -84,6 +84,18 @@ TESTS = {
       flush(); clean()
       for k, v in pairs(saved) do assert(same(v, ns.db[k]), k) end
       assert(ns.db == db and db.overlay == true and db.tracker == true and db.setupPending == nil)''',
+    "a legacy centered tracker bar keeps its screen position with a detached icon": r'''
+      local bar = { "CENTER", "UIParent", "CENTER", 0, 60 }
+      local shield = { "CENTER", "UIParent", "BOTTOMLEFT", 700, 500 }
+      login({ trackPoint = bar, trackFree_shield = true, trackPoints = { shield = shield } })
+      assert(ns.trackHost.barCount == 5 and ns.trackHost:GetWidth() == 196)
+      assert(ns.trackHost:GetLeft() == 842 and ns.trackHost:GetTop() == 618)
+      local detached
+      for _, icon in ipairs(ns.trackIcons) do
+        if icon.def.key == "shield" then detached = icon end
+      end
+      local x, y = assert(detached):GetCenter(); assert(x == 700 and y == 500)
+      assert(same(ns.db.trackPoint, bar) and same(ns.db.trackPoints.shield, shield)); clean()''',
     "an update from 1.0 keeps its settings and its sound": r'''
       local saved = { point = { "CENTER", "UIParent", "CENTER", 3, 4 }, width = 256, height = 128, scale = 1.5, alpha = 0.5,
         showFrom = 2, pulse = false, showCount = true, durationBar = true, hideOOC = true, glow = true, glowStyle = "ring",

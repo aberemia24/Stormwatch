@@ -20,7 +20,7 @@ local movers = {}
 local mode -- the frames of move mode; nil until first used
 local selected, dragging -- handles
 local snap = true -- until /reload
-local held = {} -- arrow key we took -> when it moves the frame again
+local held = {} -- captured arrow key -> next repeat time, or false until release
 
 -- Register a frame that can be placed. m:
 --   key, name  name is what the player sees
@@ -139,6 +139,11 @@ end
 
 local function Select(handle)
 	local old = selected
+	if old ~= handle then
+		for key in pairs(held) do
+			held[key] = false -- keep consuming the key until it comes up
+		end
+	end
 	selected = handle
 	if old then
 		PaintEdges(old, ns.UI.COLORS.sky)
@@ -171,11 +176,13 @@ local function StopDrag(dropped)
 	local moved = not IsAt(handle, x, y)
 	-- the real frame may have changed its size on the way (a rebuild, another
 	-- reminder text): around the same center, go on with the size it has now
-	local frame = handle.mover.getFrame()
 	local w, h
-	if frame then
-		w, h = select(3, ScreenRect(frame))
-	end
+	ns.Run("move size " .. handle.mover.name, function()
+		local frame = handle.mover.getFrame()
+		if frame then
+			w, h = select(3, ScreenRect(frame))
+		end
+	end)
 	local resized = w ~= nil and (math.abs(w - handle.w) >= 0.01 or math.abs(h - handle.h) >= 0.01)
 	if resized then
 		handle.w, handle.h = w, h
@@ -299,10 +306,14 @@ function ns.RefreshMovers()
 	end
 	local shown = {}
 	for _, m in ipairs(movers) do
-		ns.Run("move " .. m.name, RefreshHandle, m)
+		local ok = ns.Run("move " .. m.name, RefreshHandle, m)
 		local handle = mode.handles[m.key]
-		if handle and handle:IsShown() then
-			shown[#shown + 1] = handle
+		if handle then
+			if not ok then
+				handle:Hide()
+			elseif handle:IsShown() then
+				shown[#shown + 1] = handle
+			end
 		end
 	end
 	if not (selected and selected:IsShown()) then
@@ -333,11 +344,11 @@ local function OnKeyDown(self, key)
 	if InCombatLockdown() then
 		return
 	end
-	local arrow = STEPS[key] ~= nil and selected ~= nil
+	local arrow = STEPS[key] ~= nil and (selected ~= nil or held[key] ~= nil)
 	self:SetPropagateKeyboardInput(not (arrow or key == "ESCAPE"))
 	if key == "ESCAPE" then
 		ns.EndMove("esc")
-	elseif arrow and not held[key] then
+	elseif arrow and held[key] == nil then
 		held[key] = GetTime() + REPEAT_AFTER
 		Nudge(key)
 	end
@@ -367,7 +378,7 @@ local function OnUpdate()
 	for key, at in pairs(held) do
 		if not IsKeyDown(key) then
 			held[key] = nil -- came up while the game window was in the background
-		elseif now >= at then
+		elseif at and now >= at then
 			held[key] = now + REPEAT_EVERY
 			Nudge(key)
 		end
@@ -429,6 +440,11 @@ local function BuildBar(root)
 	mode.center:SetPoint("RIGHT", mode.reset, "LEFT", -10, 0)
 end
 
+local function ResizeControls()
+	mode.bar:SetScale(math.min(1, UIParent:GetWidth() / (BAR_WIDTH + 20)))
+	ns.RefreshMovers()
+end
+
 local function Build()
 	local root = CreateFrame("Frame", nil, UIParent)
 	root:Hide()
@@ -448,6 +464,13 @@ local function Build()
 	mode.line = line
 
 	BuildBar(root)
+	root:RegisterEvent("DISPLAY_SIZE_CHANGED")
+	root:RegisterEvent("UI_SCALE_CHANGED")
+	root:SetScript("OnEvent", function()
+		if ns.unlocked and not InCombatLockdown() then
+			ns.Run("move resize", ResizeControls)
+		end
+	end)
 
 	-- its own frame: hiding it is what gives the keyboard back
 	local keys = CreateFrame("Frame", nil, root)
@@ -483,11 +506,16 @@ local function StartMove()
 		return
 	end
 	ns.unlocked = true
-	ns.Run("window", ns.HideWindowForMove)
-	ns.UpdateSamples()
-	mode.bar:SetScale(math.min(1, UIParent:GetWidth() / (BAR_WIDTH + 20)))
-	mode.root:Show()
-	if not ns.Run("move handles", ns.RefreshMovers) then
+	local started
+	local ok = ns.Run("move start", function()
+		ns.HideWindowForMove()
+		if ns.UpdateSamples() then
+			mode.root:Show()
+			ResizeControls()
+			started = true
+		end
+	end)
+	if not ok or not started then
 		ns.EndMove("failed")
 		return
 	end
@@ -508,7 +536,7 @@ function ns.EndMove(reason)
 	ns.Run("move drop", StopDrag, false)
 	wipe(held)
 	mode.root:Hide()
-	ns.UpdateSamples()
+	ns.Run("move samples", ns.UpdateSamples)
 	ns.Run("window", ns.ShowWindowAfterMove, reason == "done" or reason == "esc" or reason == "failed")
 	ns.Run("window", ns.RefreshWindow)
 	if reason == "combat" then

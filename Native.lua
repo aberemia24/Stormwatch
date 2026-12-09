@@ -704,22 +704,31 @@ end
 -- and move mode. Each part on its own, so a failure leaves no other one behind.
 function ns.UpdateSamples()
 	local on = (ns.unlocked or ns.previewing) == true
+	local artUpdated = true
 	if ns.overlayHost then
-		ns.overlayHost.preview:SetShown(on)
+		artUpdated = ns.Run("overlay sample", function()
+			ns.overlayHost.preview:SetShown(on)
+		end)
 	end
 	if ns.ccHost then
-		for _, t in ipairs(ns.ccHost.preview) do
-			t:SetShown(on)
+		for i, t in ipairs(ns.ccHost.preview) do
+			if not ns.Run("Clearcasting sample " .. i, t.SetShown, t, on) then
+				artUpdated = false
+			end
 		end
 	end
 	ns.Run("target icons", ns.UpdateTargetIcons)
 	ns.Run("reminders", ns.UpdateReminders)
 	ns.Run("visibility", ns.UpdateVisibility)
+	return artUpdated
 end
 
 local function ShowPreview(on)
 	ns.previewing = on or nil
-	ns.UpdateSamples()
+	local artUpdated = ns.UpdateSamples()
+	if on and not artUpdated then
+		return false
+	end
 	if not on then
 		for btn in pairs(previewGlows) do
 			PreviewGlow(btn, false)
@@ -730,6 +739,7 @@ local function ShowPreview(on)
 		end
 	end
 	ns.UpdateSSGlows()
+	return true
 end
 
 local function FinishPreview()
@@ -744,7 +754,11 @@ function ns.Preview(seconds)
 		return
 	end
 	ns.Run("window", ns.HideWindowForTest) -- it would cover what the test shows
-	if not ns.Run("test start", ShowPreview, true) then
+	local started
+	local ok = ns.Run("test start", function()
+		started = ShowPreview(true)
+	end)
+	if not ok or not started then
 		FinishPreview()
 		return
 	end

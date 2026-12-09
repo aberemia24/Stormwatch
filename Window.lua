@@ -710,7 +710,12 @@ end
 
 function ns.ShowWindowAfterTest()
 	if hiddenForTest then
-		ns.ShowWindow()
+		hiddenForTest = false
+		if ns.unlocked then
+			hiddenForMove = true
+		else
+			ns.ShowWindow()
+		end
 	end
 end
 
