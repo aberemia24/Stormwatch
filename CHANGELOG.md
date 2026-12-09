@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0
+
+- Share your setup: the General page has Export, Import and Undo import. Export gives your settings and frame
+  positions as one line of text to copy and send; Import puts someone else's in place.
+- On a screen of another size, frames keep the same distance from the middle and stay within reach.
+- A text that is cut off, changed or not from Stormwatch changes nothing, and the window says why.
+- Undo import brings back your settings from just before the last import, also after /reload.
+- Import and Undo are off during a fight.
+
 ## 1.4.0
 
 - Stormwatch has its own settings window. Each page shows a preview that changes as you change a setting,
