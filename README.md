@@ -5,7 +5,7 @@
 <h1 align="center">Stormwatch</h1>
 
 <p align="center">
-  <b>Everything an Enhancement Shaman watches, in one place.</b><br>
+  <b>Built for Enhancement Shamans, and only for them.</b><br>
   For <b>World of Warcraft: Forever</b>. Works in combat.
 </p>
 
@@ -23,16 +23,19 @@ Enhancement asks you to watch a lot at once: Maelstrom Weapon stacks, Stormstrik
 Flame Shock on your target, your shield charges, Flurry. Stormwatch puts all of it where you look,
 with alerts you can't miss.
 
+It does one spec and does it properly: no totem bars, no raid buff assignments, no healer or caster tools.
+Every feature is about what an Enhancement Shaman needs in a fight.
+
 | Feature | What you get |
 |---|---|
 | **Stack overlay** | A retail-style image above your character that fills in with every stack. |
 | **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. Pick from four loud alert sounds or the game's own. |
 | **Stormstrike ready** | In combat, Stormstrike glows on your action bar while it is off cooldown, with its own sound when it comes back. |
 | **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
-| **Shield number** | Your Lightning or Water Shield charges as a big number you can place anywhere. White at 3 or more, yellow at 2, orange at 1. Turn it on in the Tracker icons page; it also works with the tracker icons off. |
+| **Shield number** | Your Lightning or Water Shield charges as a big number you can place anywhere. It shows white at 3 or more, yellow at 2 and orange at 1 when colors are supported. Otherwise it stays white. The option is off by default and appears on the Tracker icons page when the client can format counts. It also works with tracker icons off. |
 | **Talent procs** | Flurry (with its charges) and Improved Stormstrike, shown only if you have the talent and only while an enemy is selected. |
 | **Your layout** | Tracker icons in a row or a column, or move any icon (or all of them) on its own. Every frame can be dragged or moved with the arrow keys, and snaps to the middle of the screen. |
-| **Stays out of the way** | Tracker icons and the "shield missing" reminder hide while you are dead, on a flight path or flying. |
+| **Stays out of the way** | Tracker icons, the shield number and the "shield missing" reminder hide while you are dead, on a flight path or flying. |
 | **Quick setup** | The first time you log in on a shaman, three short steps: what you want to see, the sounds, and where the frames go. |
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
 | **Settings with a preview** | Stormwatch has its own window. Each page shows a preview that changes as you change a setting. You can turn the overlay or all tracker icons off with one switch. |
