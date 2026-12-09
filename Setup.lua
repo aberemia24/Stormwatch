@@ -37,21 +37,21 @@ local STEPS = {
 			{
 				{ header = "At 5 Maelstrom Weapon stacks" },
 				"sound",
-				"alertSound",
+				{ key = "alertSound", auditionCurrent = true },
 				{ header = "When Stormstrike is ready" },
 				"ssSound",
-				"ssSoundName",
+				{ key = "ssSoundName", auditionCurrent = true },
 			},
 		},
 	},
 	{
 		title = "Where should it go?",
-		text = "The frames start around the middle of your screen. Click Move frames, then drag a box or click it and use the arrow keys. Click Done in the bar at the bottom to come back here.",
+		text = "Click Move frames to show a box for each enabled frame. Drag a box or select it and use the arrow keys. Click Done to return here.",
 		next = "Finish",
 		columns = {
 			{
 				{
-					label = "Place every frame",
+					label = "Move enabled frames",
 					button = "Move frames",
 					noCombat = true,
 					onClick = function()
@@ -116,6 +116,20 @@ local function BuildStep(i, step)
 		body.lists[c] = list
 	end
 	setup.steps[i] = body
+end
+
+local function CloseSoundMenu()
+	if setup.step == 2 then
+		local controls = setup.steps[2].lists[1].controls
+		for _, key in ipairs({ "alertSound", "ssSoundName" }) do
+			local dropdown = controls[key]
+			if dropdown:IsMenuOpen() then
+				dropdown:CloseMenu()
+				return true
+			end
+		end
+	end
+	return false
 end
 
 local function Build()
@@ -188,13 +202,21 @@ local function Build()
 
 	setup:RegisterEvent("PLAYER_REGEN_DISABLED")
 	setup:RegisterEvent("PLAYER_REGEN_ENABLED")
+	setup:RegisterEvent("PLAYER_LEAVING_WORLD")
+	setup:RegisterEvent("PLAYER_ENTERING_WORLD")
+	setup:RegisterEvent("PLAYER_DEAD")
 	setup:SetScript("OnEvent", function(self, event)
-		ns.Run("setup combat", function()
-			if event == "PLAYER_REGEN_DISABLED" and self:IsShown() then
+		ns.Run("setup event", function()
+			if event == "PLAYER_REGEN_ENABLED" then
+				ns.RefreshSetup()
+			elseif self:IsShown() then
 				self:Hide()
-				ns.Print("combat started: setup closed. " .. Again())
+				if event == "PLAYER_REGEN_DISABLED" then
+					ns.Print("combat started: setup closed. " .. Again())
+				end
+			elseif backAfterMove and event ~= "PLAYER_REGEN_DISABLED" then
+				ns.EndMove("lock")
 			end
-			ns.RefreshSetup()
 		end)
 	end)
 	-- Esc closes it. Not through UISpecialFrames: the game also closes those
@@ -202,17 +224,21 @@ local function Build()
 	-- in combat, when the game would not let us choose.
 	setup.escapeOnly = true
 	setup:EnableKeyboard(true)
-	setup:SetPropagateKeyboardInput(true)
 	setup:SetScript("OnKeyDown", function(self, key)
 		ns.Run("setup key", function()
 			if InCombatLockdown() then
 				return
 			end
 			self:SetPropagateKeyboardInput(key ~= "ESCAPE")
-			if key == "ESCAPE" then
+			if key == "ESCAPE" and not CloseSoundMenu() then
 				Leave()
 			end
 		end)
+	end)
+	setup:SetScript("OnKeyUp", function(self, key)
+		if not InCombatLockdown() then
+			ns.Run("setup key", self.SetPropagateKeyboardInput, self, key ~= "ESCAPE")
+		end
 	end)
 end
 
@@ -245,6 +271,7 @@ local function Show(step)
 		setup:SetScale(scale)
 		setup:ClearAllPoints()
 		setup:SetPoint("CENTER")
+		setup:SetPropagateKeyboardInput(true)
 		setup:Show()
 	end
 	setup:Raise()
@@ -260,7 +287,7 @@ end
 -- Not while the interface is hidden (a new character's intro cinematic): when
 -- it comes back, the game closes every window in UISpecialFrames, like Esc.
 function ns.OpenSetupAtLogin()
-	if not ns.db.setupPending then
+	if not ns.db.setupPending or ns.unlocked or (setup and setup.step) then
 		return
 	end
 	if ns.IsWindowShown and ns.IsWindowShown() then

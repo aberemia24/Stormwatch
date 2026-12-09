@@ -249,7 +249,11 @@ function CONTROL.choice(row, key, s)
 		return ns.db[key] == v
 	end
 	local function Choose(v)
-		ns.ChangeSetting(key, v)
+		if s.auditionCurrent and IsChosen(v) then
+			ns.Run("sound sample", s.apply, v)
+		else
+			ns.ChangeSetting(key, v)
+		end
 	end
 	d:SetupMenu(function(_, menu)
 		local choices = ns.Choices(s)
@@ -334,8 +338,7 @@ end
 -- PAGES
 --------------------------------------------------
 -- One setting or button; returns its height
--- (entry: a setting's key, { header }, a button, or { key, label }: a setting
--- under another name)
+-- Entries can name a setting, add a header or button, or override a setting's row.
 local function AddRow(list, entry, y)
 	if not ns.Offered(entry) then
 		return 0
@@ -345,11 +348,14 @@ local function AddRow(list, entry, y)
 		h:SetPoint("BOTTOMLEFT", list, "TOPLEFT", 20, -y - HEAD + 6)
 		return HEAD
 	end
-	local renamed = type(entry) == "table" and entry.key ~= nil
-	local isButton = type(entry) == "table" and not renamed
+	local custom = type(entry) == "table" and entry.key ~= nil
+	local isButton = type(entry) == "table" and not custom
 	local s = isButton and entry or ns.SETTINGS[entry]
-	if renamed then
-		s = setmetatable({ label = entry.label }, { __index = ns.SETTINGS[entry.key] })
+	if custom then
+		s = setmetatable(
+			{ label = entry.label, auditionCurrent = entry.auditionCurrent },
+			{ __index = ns.SETTINGS[entry.key] }
+		)
 		entry = entry.key
 	end
 	local row = CreateFrame("Frame", nil, list)

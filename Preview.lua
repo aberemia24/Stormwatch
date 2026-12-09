@@ -329,6 +329,7 @@ function BUILD.setup(f)
 	end
 	local digits = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
 	digits:SetPoint("CENTER", 80, 14)
+	digits:SetTextColor(1, 1, 1)
 	local cc = CreateFrame("Frame", nil, f)
 	cc:SetSize(400, 256)
 	cc:SetScale(0.24)

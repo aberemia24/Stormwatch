@@ -339,8 +339,8 @@ end
 --------------------------------------------------
 -- PAGES
 --------------------------------------------------
--- rows: a setting's key, { header }, { key, label } (a setting under another
--- name, used by the setup), or { label, button, onClick }, where
+-- rows: a setting's key, { header }, { key, label, auditionCurrent } (a setup
+-- setting with custom presentation), or { label, button, onClick }, where
 -- noCombat disables the button in combat. A row (or setting) with offered()
 -- is left out while that returns false.
 -- The page's diamond is lit while one of onKeys is on (and mainKey, when the

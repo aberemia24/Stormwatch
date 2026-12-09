@@ -362,6 +362,8 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		-- every class, so later "no settings" can't tell a new player apart
 		if StormwatchDB == nil then
 			StormwatchDB = { setupPending = true }
+		elseif StormwatchDB == false then
+			StormwatchDB = {}
 		end
 		-- 1.1 saved the 5-stack sound as a kit ID: keep that choice
 		if StormwatchDB.alertSound == nil and StormwatchDB.soundKit ~= nil then

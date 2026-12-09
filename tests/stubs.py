@@ -102,7 +102,12 @@ local function obj(parent)
   function o:GetStringHeight() local _, n = self.txt:gsub("\n", ""); return 24 * (n + 1) end
   function o:SetFont(f, s, fl) if f == "bad" then return false end self.font = { f, s, fl } return true end
   function o:GetFont() return "FRIZ", 16, "" end
-  function o:CreateFontString() return obj(self) end
+  function o:SetTextColor(...) self.rgb = { ... } end
+  function o:CreateFontString(_, _, font)
+    local fs = obj(self)
+    if font == "GameFontNormalHuge" then fs:SetTextColor(1, 0.82, 0) end
+    return fs
+  end
   function o:CreateTexture() return obj(self) end
   -- left, bottom on the current screen, in the frame's own (scaled) units
   function o:Rect()
@@ -127,6 +132,11 @@ UIParent, GameFontNormalLarge, DEFAULT_CHAT_FRAME = obj(), obj(), obj()
 UIParent:SetSize(1920, 1080)
 function CreateFrame(kind, name, parent, template)
   local o = obj(parent)
+  if kind == "DropdownButton" then
+    function o:SetMenuOpen(open) self.menuOpen = open end
+    function o:IsMenuOpen() return self.menuOpen == true end
+    function o:CloseMenu() self:SetMenuOpen(false) end
+  end
   if template == "ActionButtonSpellAlertTemplate" then
     o.ProcStartFlipbook, o.ProcLoopFlipbook, o.ProcStartAnim, o.ProcLoop = obj(o), obj(o), obj(o), obj(o)
   end
