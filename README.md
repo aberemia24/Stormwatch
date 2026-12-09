@@ -102,14 +102,18 @@ stay where you put them.
 
 ### Sharing settings
 
-On the General page, **Export** shows your settings as text. Press Ctrl+C to copy it, then paste it wherever
-you share it. To use someone else's, click **Import**, paste their text with Ctrl+V and click **Import** again.
-This replaces all your settings, including where the frames are. A frame placed in the middle of the screen
-stays in the middle on a wider or narrower screen, and every frame stays on your screen.
+On the General page, **Export** shows your settings as text. Press Ctrl+C to copy it. Click the text if
+you need to select it again. To use someone else's settings, click **Import**, paste their text with
+Ctrl+V and click **Import** again.
 
-If some of the values can't be used here, you get the default for those and a line that says how many.
-**Undo import** goes back to the settings you had just before the last import, also after a /reload.
-Import and Undo wait until the fight ends.
+Import replaces your shareable settings, including frame positions. The settings window keeps its own
+position. On a different screen size, frames are placed relative to the center and their anchors are
+kept on screen.
+
+Import reports how many values it skipped. It ignores unknown settings and uses defaults for shareable
+settings without a usable value. **Undo import** restores the settings you had just before the last
+import, even after a /reload. If you're in combat, wait for the fight to end before clicking Import or
+Undo.
 
 ## Feedback
 

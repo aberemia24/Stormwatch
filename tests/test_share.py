@@ -122,7 +122,19 @@ function settings()
   return t
 end
 function share() return W.share end
-function paste(t) W.share.edit:SetText(t) end
+function typeText(t)
+  local e = share().edit
+  assert(e:IsVisible() and e:HasFocus() and e.enabled)
+  e:SetText(t)
+  e.scripts.OnTextChanged(e, true)
+end
+function paste(t) share().edit:SetText(t) end
+function overlayAt(x, y)
+  local host = assert(ns.overlayHost)
+  local cx, cy = host:GetCenter()
+  local s = host:GetScale()
+  assert(math.abs(cx * s - x) < 0.01 and math.abs(cy * s - y) < 0.01)
+end
 '''
 
 SINGLE = {
@@ -133,7 +145,7 @@ SINGLE = {
       local t = share().edit.txt
       assert(share():IsShown() and t:find("^SW1:") and #t < 16000 and share().hint.txt:find("Ctrl+C", 1, true))
       assert(not share().import:IsShown() and not share().undo:IsShown())
-      share().edit.scripts.OnTextChanged(share().edit, true); assert(share().edit.txt == t)
+      typeText("changed"); assert(share().edit.txt == t)
       local data = decoded(t)
       assert(data.w == 1920 and data.h == 1080)
       for k in pairs(ns.PRIVATE) do assert(data.s[k] == nil, k) end
@@ -146,6 +158,13 @@ SINGLE = {
       for k, v in pairs(want) do assert(same(ns.db[k], v), k .. " " .. dump(ns.db[k])) end
       assert(ns.trackHost == nil and ns.overlayHost == nil) -- both switched off in the text
       clean()''',
+    "E1: a position outside the screen is kept on a same-size round trip": r'''
+      local p = { "CENTER", "UIParent", "LEFT", -12, 30 }
+      login({ ccPoint = p }); local t = exported()
+      assert(ns.ImportSettings(t)); flush()
+      assert(same(ns.db.ccPoint, p))
+      local x, y = ns.ccHost:GetCenter()
+      assert(x == -12 and y == 570); clean()''',
     "E1: whitespace and line breaks in the pasted text are ignored": r'''
       login({}); ns.ChangeSetting("glow", false); local t = exported(); ns.ResetSettings()
       local broken = "  " .. t:sub(1, 30) .. "\n" .. t:sub(31, 60) .. " \r\n\t" .. t:sub(61) .. "\n"
@@ -162,6 +181,9 @@ SINGLE = {
         [good:sub(1, #good - 6)] = "cut off",
         [good:sub(1, #good - 4)] = "cut off",
         ["SW1:" .. ("A"):rep(20000)] = "too long",
+        [good .. (" "):rep(40000)] = "too long",
+        [text({ v = 1, s = {} })] = "no usable settings",
+        [text({ v = 1, s = { madeUp = true, glow = "yes", trackPoints = { totem = false } } })] = "no usable settings",
         ["hello there"] = "not Stormwatch",
         ["!WA:2!abcdef"] = "not Stormwatch",
         ["SW0:" .. body] = "not Stormwatch",
@@ -187,6 +209,12 @@ SINGLE = {
       C_EncodingUtil.DecodeBase64 = function() error("decode failed") end
       ok, msg = ns.ImportSettings(t); assert(not ok and msg:find("cut off"))
       assert(same(ns.db, before) and errors == 0 and ns.lastError == nil)''',
+    "an empty position map can clear detached icons": r'''
+      local detached = { shield = { "CENTER", "UIParent", "BOTTOMLEFT", 100, 100 } }
+      login({ trackPoints = detached })
+      assert(ns.ImportSettings(text({ v = 1, s = { trackPoints = {} } })))
+      assert(next(ns.db.trackPoints) == nil and same(ns.db.importUndo.trackPoints, detached))
+      assert(ns.UndoImport() and same(ns.db.trackPoints, detached)); clean()''',
     "E3: odd values are skipped or clamped, and the message counts them": r'''
       login({}); local nan, inf = 0 / 0, math.huge
       local t = text({ v = 1, w = 1920, h = 1080, s = {
@@ -211,8 +239,10 @@ SINGLE = {
         learnedIds = { [1] = true },        -- private: skipped
       } })
       local minimap = ns.db.minimap
-      local ok, msg = ns.ImportSettings(t); flush()
-      assert(ok and msg:find("15 values were skipped.", 1, true), msg)
+      open(); click(go("general").buttons.Import)
+      paste(t); click(share().import); flush()
+      local msg = share().message.txt
+      assert(msg == "Settings imported. 15 values were skipped.", msg)
       local db = ns.db
       assert(db.glow == false and db.scale == 2 and db.alpha == ns.DEFAULTS.alpha and db.ccScale == 1 and db.iconSize == 36)
       assert(db.pulse == true and db.glowStyle == "proc" and db.remindColor == ns.DEFAULTS.remindColor and db.remindFont == "lsm:NotHere")
@@ -220,8 +250,26 @@ SINGLE = {
       assert(same(db.remindPoint, { "TOP", "UIParent", "BOTTOMLEFT", 900, 800 }))
       assert(same(db.trackPoints, { shield = { "CENTER", "UIParent", "BOTTOMLEFT", 100, 100 } }))
       assert(db.madeUp == nil and db[5] == nil and db.minimap == minimap and db.setupPending == nil and db.learnedIds == nil)
-      ok, msg = ns.ImportSettings(text({ v = 1, s = { glow = true, madeUp = 1 } }))
-      assert(ok and msg:find("1 value was skipped.", 1, true)); clean()''',
+      paste(text({ v = 1, s = { glow = true, madeUp = 1 } })); click(share().import)
+      assert(share().message.txt == "Settings imported. 1 value was skipped."); clean()''',
+    "E3: Show from keeps the overlay on whole stack stages": r'''
+      login({})
+      assert(ns.ImportSettings(text({ v = 1, s = { showFrom = 2.5 } }))); flush()
+      local container = ns.overlayHost.kids[#ns.overlayHost.kids]
+      assert(ns.db.showFrom == 3 and ns.overlayBuilt)
+      assert(container.kind == "AuraContainer")
+      assert(container.slots.stage2 == nil and container.slots.stage3 and container.slots.stage4)
+      clean()''',
+    "E3: a missing shared font is kept and its label shows literal text": r'''
+      login({})
+      local name = "lsm:Missing |cffffffffFont|r"
+      assert(ns.ImportSettings(text({ v = 1, s = { remindFont = name } })))
+      open(); local list = go("reminders")
+      local label
+      for _, child in ipairs(list.controls.remindFont.kids) do
+        if child.txt then label = child end
+      end
+      assert(ns.db.remindFont == name and label.txt == "Missing ||cffffffffFont||r"); clean()''',
     "E10: from a 16:9 to a 21:9 screen centered frames stay centered": r'''
       login({}); local db = ns.db
       db.point = { "CENTER", "UIParent", "BOTTOMLEFT", 960, 700 }
@@ -232,11 +280,13 @@ SINGLE = {
       db.trackPoints = { shield = { "CENTER", "UIParent", "BOTTOMLEFT", 1000, 20 } }
       local t = exported()
       UIParent:SetSize(2560, 1080); assert(ns.ImportSettings(t))
+      flush(); overlayAt(1280, 700)
       assert(db.point[4] == 1280 and db.point[5] == 700 and db.trackPoint[4] == 1162)
       assert(db.ccPoint[4] == 0 and db.ccPoint[5] == 0 and db.remindPoint[4] == 2220)
       -- the same distance from the middle, so 320 further from the right edge
       assert(db.shieldPoint[4] == -420 and db.shieldPoint[5] == -50 and db.trackPoints.shield[4] == 1320)
       UIParent:SetSize(1280, 720); assert(ns.ImportSettings(t))
+      flush(); overlayAt(640, 520)
       assert(db.point[4] == 640 and db.point[5] == 520 and db.trackPoint[4] == 522 and db.trackPoint[5] == 438)
       assert(db.remindPoint[4] == 1280 and db.remindPoint[5] == 620 and db.trackPoints.shield[5] == 0)
       assert(db.shieldPoint[4] == 0 and db.shieldPoint[5] == 0) -- off the smaller screen: kept in its corner
@@ -321,16 +371,28 @@ SINGLE = {
       assert(ns.trackHost:GetLeft() < 1920); clean()''',
     "combat: Import and Undo wait, Export does not": r'''
       login({}); assert(ns.ImportSettings(text({ v = 1, s = { glow = false } })))
-      open(); local list = go("general"); click(list.buttons.Import)
+      open(); local list = go("general")
+      assert(not rawget(W, "share"))
+      fight(true); click(list.buttons.Export)
+      assert(share():IsVisible() and share().edit.txt:find("^SW1:") and share().edit:HasFocus())
+      click(share().close); fight(false)
+      click(list.buttons.Import)
+      local draft = text({ v = 1, s = { glow = true } })
+      typeText(draft)
       fight(true)
       assert(list.buttons.Export.enabled and not list.buttons.Import.enabled and not list.buttons["Undo import"].enabled)
       assert(not share().import.enabled and not share().undo.enabled)
+      assert(share():IsVisible() and share().edit.txt == draft and not share().edit:HasFocus())
+      share().edit:SetFocus(); assert(not share().edit:HasFocus())
       local before = copy(ns.db)
-      local ok, msg = ns.ImportSettings(text({ v = 1, s = { glow = true } })); assert(not ok and msg:find("Not in combat"))
+      local ok, msg = ns.ImportSettings(draft); assert(not ok and msg:find("Not in combat"))
       assert(not ns.UndoImport() and same(ns.db, before))
-      click(list.buttons.Export); assert(share().edit.txt:find("^SW1:"))
       fight(false)
-      assert(list.buttons.Import.enabled and list.buttons["Undo import"].enabled); clean()''',
+      assert(list.buttons.Import.enabled and list.buttons["Undo import"].enabled and share().edit.txt == draft)
+      share().edit:SetFocus(); assert(share().edit:HasFocus())
+      fight(true); click(share().close)
+      click(list.buttons.Export); assert(share().edit.txt:find("^SW1:"))
+      assert(share().edit:HasFocus()); fight(false); clean()''',
     "no encoder in this client: Export and Import are off with a note": r'''
       C_EncodingUtil = nil; login({ importUndo = { glow = false } }); open(); local list = go("general")
       assert(not list.buttons.Export.enabled and not list.buttons.Import.enabled and list.buttons["Undo import"].enabled)
@@ -347,6 +409,11 @@ SINGLE = {
       login({}); C_EncodingUtil.SerializeCBOR = function() error("no") end
       open(); click(go("general").buttons.Export)
       assert(share().edit.txt == "" and share().message.txt:find("could not")); clean()''',
+    "an oversized export shows an error instead of uncopiable settings": r'''
+      local name = "lsm:" .. ("a"):rep(20000)
+      login({ remindFont = name }); open(); click(go("general").buttons.Export)
+      assert(share().edit.txt == "" and share().message.txt:find("too long"))
+      assert(ns.db.remindFont == name); clean()''',
     "closing the window puts the box away": r'''
       login({}); open(); click(go("general").buttons.Export); W:Hide(); open()
       assert(not share():IsShown()); clean()''',
@@ -355,11 +422,14 @@ SINGLE = {
 # Two sessions: the first one's saved settings are loaded into the second
 RELOG = {
     "E4: undo works after a reload": (r'''
-      login({ glow = false, scale = 1.027, setupPending = true })
-      assert(ns.ImportSettings(text({ v = 1, s = { glow = true } })))''', r'''
+      login({ glow = false, scale = 1.027, setupPending = true, point = { "CENTER", "UIParent", "BOTTOMLEFT", 720, 410 } })
+      overlayAt(720, 410)
+      assert(ns.ImportSettings(text({ v = 1, s = { glow = true, point = { "CENTER", "UIParent", "BOTTOMLEFT", 1000, 660 } } })))''', r'''
       login(SAVED); assert(ns.db.glow == true and ns.db.importUndo); open()
+      overlayAt(1000, 660)
       local undo = go("general").buttons["Undo import"]; assert(undo.enabled)
       click(undo); click(W.ask.yes); flush()
+      overlayAt(720, 410)
       assert(ns.db.glow == false and ns.db.scale == 1.027 and ns.db.setupPending == true and not undo.enabled); clean()'''),
 }
 

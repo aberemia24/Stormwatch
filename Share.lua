@@ -8,7 +8,8 @@ local _, ns = ...
 
 local PREFIX = "SW1:"
 local VERSION = 1
-local MAX_TEXT = 16000 -- far above what an export needs (about 2500 characters)
+local MAX_TEXT = 16000 -- far above a typical export (about 2500 characters)
+local MAX_PASTE = 2 * MAX_TEXT -- room for wrapping and extra whitespace
 
 local FUNCTIONS = { "SerializeCBOR", "DeserializeCBOR", "EncodeBase64", "DecodeBase64" }
 
@@ -57,6 +58,9 @@ end
 
 local function FitPoint(p, fromW, fromH)
 	local w, h = UIParent:GetSize()
+	if fromW == w and fromH == h then
+		return p -- same screen size: keep the saved position exactly
+	end
 	local x = Fit(p[4], FX[p[3]] or 0.5, FX[p[1]] or 0.5, fromW, w)
 	local y = Fit(p[5], FY[p[3]] or 0.5, FY[p[1]] or 0.5, fromH, h)
 	return { p[1], "UIParent", p[3], x, y }
@@ -90,7 +94,12 @@ local function CheckSettings(src, fromW, fromH)
 					good[k] = FitPoint(good[k], fromW, fromH)
 				end
 			end
-			out[key] = good
+			-- An empty map clears detached icons. A map of bad points is skipped.
+			if next(v) == nil or next(good) ~= nil then
+				out[key] = good
+			end
+		elseif key == "showFrom" then
+			out[key] = math.floor(good + 0.5) -- the overlay has one stage per whole stack
 		else
 			out[key] = good
 		end
@@ -116,11 +125,15 @@ function ns.ExportSettings()
 	if type(text) ~= "string" or text == "" then
 		return nil, "The settings could not be turned into text."
 	end
+	if #PREFIX + #text > MAX_TEXT then
+		return nil, "These settings are too long to export."
+	end
 	return PREFIX .. text
 end
 
 local CUT = "This text is cut off or changed. Copy it again, all of it."
 local NOT_OURS = "This is not Stormwatch settings text."
+local TOO_LONG = "This text is too long to be Stormwatch settings."
 
 -- Read a text into a new table of checked settings.
 -- Returns the table and the number of skipped values, or nil and a message.
@@ -131,12 +144,15 @@ function ns.DecodeSettings(text)
 	if type(text) ~= "string" then
 		return nil, "Paste the settings text first."
 	end
+	if #text > MAX_PASTE then
+		return nil, TOO_LONG
+	end
 	text = text:gsub("%s+", "") -- chat and web pages add line breaks
 	if text == "" then
 		return nil, "Paste the settings text first."
 	end
 	if #text > MAX_TEXT then
-		return nil, "This text is too long to be Stormwatch settings."
+		return nil, TOO_LONG
 	end
 	local version, body = text:match("^SW(%d+):(.*)$")
 	version = tonumber(version)
@@ -160,7 +176,11 @@ function ns.DecodeSettings(text)
 	if data.v ~= VERSION or type(data.s) ~= "table" then
 		return nil, NOT_OURS
 	end
-	return CheckSettings(data.s, ScreenSize(data.w), ScreenSize(data.h))
+	local settings, skipped = CheckSettings(data.s, ScreenSize(data.w), ScreenSize(data.h))
+	if next(settings) == nil then
+		return nil, "This text has no usable settings."
+	end
+	return settings, skipped
 end
 
 -- Put the settings of a text in place. Out of combat only, like Reset.

@@ -269,7 +269,7 @@ function CONTROL.choice(row, key, s)
 		function()
 			local saved = ns.db[key]
 			-- not in the list: a shared font whose addon is not loaded
-			local name = tostring(saved):gsub("^lsm:", "")
+			local name = tostring(saved):gsub("^lsm:", ""):gsub("|", "||")
 			for _, ch in ipairs(ns.Choices(s)) do
 				if ch[1] == saved then
 					name = ch[2]
@@ -463,11 +463,23 @@ end
 --------------------------------------------------
 -- THE WINDOW
 --------------------------------------------------
+local function UpdateShareInput(share)
+	local enabled = share.mode == "export" or not win.combat
+	if not enabled then
+		share.edit:ClearFocus()
+	end
+	share.edit:SetEnabled(enabled)
+	return enabled
+end
+
 -- What rebuilds or moves frames right away has to wait for the end of combat
 local function SetCombat(on)
 	win.combat = on
 	UpdateButtons()
 	win.combatLine:SetShown(on)
+	if win.share then
+		UpdateShareInput(win.share)
+	end
 	if on then
 		win.ask:Hide()
 	end
@@ -712,7 +724,7 @@ local function BuildShare()
 			self:HighlightText()
 		end
 	end)
-	-- the whole export text stays selected, so Ctrl+C copies all of it
+	-- select the whole export again when the player returns to the field
 	local function SelectExport(self)
 		if share.mode == "export" and share.text then
 			self:HighlightText()
@@ -727,7 +739,9 @@ local function BuildShare()
 	end)
 	field:EnableMouse(true)
 	field:SetScript("OnMouseDown", function()
-		edit:SetFocus()
+		if edit:IsEnabled() then
+			edit:SetFocus()
+		end
 	end)
 	share.edit = edit
 
@@ -775,17 +789,19 @@ local function OpenShare(mode)
 		share.title:SetText("Export settings")
 		local text, err = ns.ExportSettings()
 		share.text = text
-		share.hint:SetText(text and "Press Ctrl+C to copy, then share the text. Frame positions are included." or "")
+		share.hint:SetText(text and "Press Ctrl+C to copy. Click the text to select it again." or "")
 		share.edit:SetText(text or "")
 		if not text then
 			ShareMessage(err)
 		end
 	else
 		share.title:SetText("Import settings")
-		share.hint:SetText("Paste the text with Ctrl+V, then click Import. This replaces all your settings.")
+		share.hint:SetText("Paste with Ctrl+V, then click Import. This replaces your shareable settings.")
 	end
 	share:Show()
-	share.edit:SetFocus()
+	if UpdateShareInput(share) then
+		share.edit:SetFocus()
+	end
 	if share.text then
 		share.edit:HighlightText()
 	end

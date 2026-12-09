@@ -81,11 +81,14 @@ local function obj(parent)
   end
   function o:SetValueStep(s) self.step = s end
   function o:SetupMenu(f) self.menu = f end
-  function o:AddAuraSlot(_, _, opts)
+  function o:AddAuraSlot(key, _, opts)
     local f = obj(self)
+    self.slots = self.slots or {}
+    self.slots[key] = f
     opts.initializeFrame(f)
     return f
-  end  function o:SetAlpha(a) self.alpha = a end
+  end
+  function o:SetAlpha(a) self.alpha = a end
   function o:SetTextScale(a) self.scale = a end
   function o:SetText(a) self.txt = tostring(a); self.sets = (self.sets or 0) + 1 end
   function o:GetText() return self.txt end
@@ -133,6 +136,17 @@ UIParent, GameFontNormalLarge, DEFAULT_CHAT_FRAME = obj(), obj(), obj()
 UIParent:SetSize(1920, 1080)
 function CreateFrame(kind, name, parent, template)
   local o = obj(parent)
+  if kind == "EditBox" then
+    function o:IsEnabled() return self.enabled end
+    function o:HasFocus() return self.focused == true end
+    function o:SetFocus()
+      if self.enabled and self:IsVisible() and not self:HasFocus() then
+        self.focused = true
+        if self.scripts.OnEditFocusGained then self.scripts.OnEditFocusGained(self) end
+      end
+    end
+    function o:ClearFocus() self.focused = false end
+  end
   if kind == "DropdownButton" then
     function o:SetMenuOpen(open) self.menuOpen = open end
     function o:IsMenuOpen() return self.menuOpen == true end
