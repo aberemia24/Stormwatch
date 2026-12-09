@@ -29,10 +29,11 @@ with alerts you can't miss.
 | **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. Pick from four loud alert sounds or the game's own. |
 | **Stormstrike ready** | In combat, Stormstrike glows on your action bar while it is off cooldown, with its own sound when it comes back. |
 | **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
-| **Shield number** | Your Lightning or Water Shield charges as a big number you can place anywhere. It shows white at 3 or more, yellow at 2 and orange at 1 when colors are supported. Otherwise it stays white. The option is off by default and appears on the Tracker icons page when the client can format counts. It also works with tracker icons off. |
+| **Shield number** | Your Lightning or Water Shield charges as a big number you can place anywhere. White at 3 or more, yellow at 2, orange at 1. Turn it on in the Tracker icons page; it also works with the tracker icons off. |
 | **Talent procs** | Flurry (with its charges) and Improved Stormstrike, shown only if you have the talent and only while an enemy is selected. |
 | **Your layout** | Tracker icons in a row or a column, or move any icon (or all of them) on its own. Every frame can be dragged or moved with the arrow keys, and snaps to the middle of the screen. |
 | **Stays out of the way** | Tracker icons and the "shield missing" reminder hide while you are dead, on a flight path or flying. |
+| **Quick setup** | The first time you log in on a shaman, three short steps: what you want to see, the sounds, and where the frames go. |
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
 | **Settings with a preview** | Stormwatch has its own window. Each page shows a preview that changes as you change a setting. You can turn the overlay or all tracker icons off with one switch. |
 | **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. Choose the text's size, font, outline, colors and effect (pulse, bounce, blink and more). |
@@ -50,6 +51,14 @@ The glow works on Blizzard's bars, **ElvUI**, Bartender4 and Dominos.
     <td align="center"><img src="media/building-stacks.png" width="300"><br><b>Building up</b><br>The overlay grows with each stack</td>
     <td align="center"><img src="media/reminders.png" width="300"><br><b>Pre-pull reminders</b><br>Missing shield or weapon imbue</td>
   </tr>
+  <tr>
+    <td align="center"><img src="media/settings-maelstrom.png" width="300"><br><b>Settings with a preview</b><br>Every change shows at once</td>
+    <td align="center"><img src="media/settings-tracker.png" width="300"><br><b>Tracker icons</b><br>Pick the icons, their size and layout</td>
+    <td align="center"><img src="media/settings-reminders.png" width="300"><br><b>Your reminder text</b><br>Size, font, outline, colors and effect</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="media/move-mode.png" width="300"><br><b>Move frames</b><br>A named box for every frame, with a center line</td>
+  </tr>
 </table>
 
 ## Install
@@ -64,6 +73,10 @@ Left-click the minimap button or type `/swatch` to open the settings window. The
 in **Esc → Options → AddOns → Stormwatch**.
 
 The window also opens in combat. Most changes you make there show on your screen when the fight ends.
+
+The first time you log in on a shaman after installing, a short setup opens: pick what you want to see,
+the sounds, and where the frames go. Every choice is saved right away. To run it again, click **Open setup**
+on the General page of the settings.
 
 | Command | What it does |
 |---|---|
