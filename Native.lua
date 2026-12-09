@@ -155,27 +155,72 @@ local function ShownFrom(f, n)
 	return g
 end
 
--- Whole-number stack text, also for 1 stack (the default formatter hides 1)
-local function CountFormatter()
+-- Can the game format counts for us? Without it 1 charge shows as nothing,
+-- so the big shield number is not offered. Tried once, then remembered.
+local canFormat
+function ns.HasCountFormatter()
+	if canFormat == nil then
+		canFormat = false
+		if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and Enum and Enum.NumericRuleFormatRounding then
+			local ok, f = pcall(C_StringUtil.CreateNumericRuleFormatter)
+			canFormat = ok and f ~= nil
+		end
+	end
+	return canFormat
+end
+
+-- One formatter rule per format: formats[i] is used from i - 1 on
+local function CountRules(formats)
+	local down = Enum.NumericRuleFormatRounding.Down
+	local rules = {}
+	for i, format in ipairs(formats) do
+		rules[i] = {
+			threshold = i - 1,
+			min = 0,
+			step = 1,
+			rounding = down,
+			format = format,
+			components = { { div = 1, step = 1, rounding = down } },
+		}
+	end
+	return rules
+end
+
+local function NewFormatter()
 	if not (C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and Enum and Enum.NumericRuleFormatRounding) then
 		return nil
 	end
 	local ok, f = pcall(C_StringUtil.CreateNumericRuleFormatter)
-	if not ok or not f then
+	if ok and f then
+		return f
+	end
+end
+
+-- Whole-number stack text, also for 1 stack (the default formatter hides 1)
+local function CountFormatter()
+	local f = NewFormatter()
+	if f then
+		pcall(f.SetBreakpoints, f, CountRules({ "%d" }))
+	end
+	return f
+end
+
+-- The shield number's formatter: 1 orange, 2 yellow, 3+ white (seen working in
+-- game, 2026-12-09). SetBreakpoints returns nothing, so only an error tells it
+-- refused the color codes; then the plain rules, in one color.
+-- Returns the formatter and whether it took the colors; nil without one.
+local SHIELD_FORMATS = { "%d", "|cffff7300%d|r", "|cffffd11a%d|r", "|cffffffff%d|r" }
+function ns.ShieldFormatter()
+	local f = NewFormatter()
+	if not f then
 		return nil
 	end
-	local down = Enum.NumericRuleFormatRounding.Down
-	pcall(f.SetBreakpoints, f, {
-		{
-			threshold = 0,
-			min = 0,
-			step = 1,
-			rounding = down,
-			format = "%d",
-			components = { { div = 1, step = 1, rounding = down } },
-		},
-	})
-	return f
+	local colored = pcall(f.SetBreakpoints, f, CountRules(SHIELD_FORMATS))
+	if not colored then
+		pcall(f.SetBreakpoints, f, CountRules({ "%d" }))
+	end
+	ns.shieldColors = colored -- for the settings preview
+	return f, colored
 end
 
 -- Play an ns.SOUNDS entry by key (a file of ours or a game sound kit) on the
@@ -716,6 +761,9 @@ function ns.UpdateSamples()
 				artUpdated = false
 			end
 		end
+	end
+	if ns.shieldHost then
+		artUpdated = ns.Run("shield number sample", ns.ShowShieldSample, on) and artUpdated
 	end
 	ns.Run("target icons", ns.UpdateTargetIcons)
 	ns.Run("reminders", ns.UpdateReminders)

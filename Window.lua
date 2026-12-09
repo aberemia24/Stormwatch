@@ -334,6 +334,9 @@ end
 --------------------------------------------------
 -- One setting or button; returns its height
 local function AddRow(list, entry, y)
+	if not ns.Offered(entry) then
+		return 0
+	end
 	if type(entry) == "table" and entry.header then
 		local h = Text(list, "GameFontNormalLarge", C.sky, entry.header)
 		h:SetPoint("BOTTOMLEFT", list, "TOPLEFT", 20, -y - HEAD + 6)

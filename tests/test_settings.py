@@ -83,7 +83,8 @@ TESTS = {
       for _, p in ipairs(ns.PAGES) do go(p.key) end
       flush(); clean()
       for k, v in pairs(saved) do assert(same(v, ns.db[k]), k) end
-      assert(ns.db == db and db.overlay == true and db.tracker == true and db.setupPending == nil)''',
+      assert(ns.db == db and db.overlay == true and db.tracker == true and db.setupPending == nil)
+      assert(db.shieldNumber == false and ns.shieldHost == nil)''',
     "a legacy centered tracker bar keeps its screen position with a detached icon": r'''
       local bar = { "CENTER", "UIParent", "CENTER", 0, 60 }
       local shield = { "CENTER", "UIParent", "BOTTOMLEFT", 700, 500 }

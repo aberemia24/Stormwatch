@@ -184,9 +184,24 @@ function BUILD.tracker(f)
 		end
 		icons[def.key] = holder
 	end
+	-- the big shield number, at 2 charges; its own frame like the real one
+	local number = CreateFrame("Frame", nil, f)
+	number:SetSize(1, 1)
+	number:SetPoint("RIGHT", -60, -4)
+	local digits = number:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+	digits:SetPoint("CENTER")
+	f.number, f.digits = number, digits
 
 	return function()
 		local db = ns.db
+		local showNumber = db.shieldNumber and ns.HasCountFormatter()
+		number:SetShown(showNumber)
+		if showNumber then
+			ns.ShieldFont(digits, db.shieldSize * TEXT_SHARE)
+			-- what the real build learned; not built yet: colored, as in game so far
+			digits:SetText(ns.shieldColors ~= false and "|cffffd11a2|r" or "2")
+			digits:SetTextColor(1, 1, 1)
+		end
 		local size, gap, apart = db.iconSize, 4, 28
 		local column = db.trackLayout == "vertical"
 		local bar, free = {}, {}
@@ -228,12 +243,13 @@ function BUILD.tracker(f)
 		for i, holder in ipairs(free) do
 			Put(holder, x + (i - 1) * (size + apart), 0)
 		end
+		local suffix = showNumber and ", shield number at 2 charges" or ""
 		if not db.tracker then
-			return "the tracker icons are off"
+			return "the tracker icons are off" .. suffix
 		elseif #bar + #free == 0 then
-			return "every icon is off"
+			return "every icon is off" .. suffix
 		end
-		return nil
+		return showNumber and "shield number at 2 charges" or nil
 	end
 end
 

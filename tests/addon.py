@@ -18,6 +18,24 @@ date = os.date
 C_Spell.GetSpellTexture = function(id) return id end
 C_Item.GetItemInfoInstant = function() end
 Enum.NumericRuleFormatRounding = { Down = 0 }
+-- the game's count formatter: the highest rule at or below the number wins.
+-- formatterRejectsColors makes it raise on color codes, like a refusal would.
+formatterRejectsColors = false
+C_StringUtil = { CreateNumericRuleFormatter = function()
+  local f = {}
+  function f:SetBreakpoints(rules)
+    for _, r in ipairs(rules) do
+      if formatterRejectsColors and r.format:find("|c", 1, true) then error("format refused") end
+    end
+    self.rules = rules
+  end
+  function f:FormatNumber(n)
+    local out = ""
+    for _, r in ipairs(self.rules or {}) do if n >= r.threshold then out = r.format:format(n) end end
+    return out
+  end
+  return f
+end }
 UISpecialFrames = {}
 GameTooltip, SettingsPanel, ColorPickerFrame = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
 ColorPickerFrame:Hide()

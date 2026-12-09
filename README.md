@@ -29,6 +29,7 @@ with alerts you can't miss.
 | **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. Pick from four loud alert sounds or the game's own. |
 | **Stormstrike ready** | In combat, Stormstrike glows on your action bar while it is off cooldown, with its own sound when it comes back. |
 | **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
+| **Shield number** | Your Lightning or Water Shield charges as a big number you can place anywhere: white at 3 or more, yellow at 2, orange at 1. Off at first; turn it on in the Tracker icons page. It also works with the tracker icons off. |
 | **Talent procs** | Flurry (with its charges) and Improved Stormstrike, shown only if you have the talent and only while an enemy is selected. |
 | **Your layout** | Tracker icons in a row or a column, or move any icon (or all of them) on its own. Every frame can be dragged or moved with the arrow keys, and snaps to the middle of the screen. |
 | **Stays out of the way** | Tracker icons and the "shield missing" reminder hide while you are dead, on a flight path or flying. |

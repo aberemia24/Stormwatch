@@ -562,6 +562,93 @@ function ns.BuildTracker()
 	ns.UpdateTargetIcons()
 end
 
+--------------------------------------------------
+-- BIG SHIELD NUMBER
+--------------------------------------------------
+-- The shield's charges in big digits, colored by the game per charge (see
+-- ns.ShieldFormatter). A frame of its own, so it works with the tracker off.
+
+-- The template's font at our size (if that fails, the template's size stays)
+function ns.ShieldFont(fs, size)
+	pcall(fs.SetFont, fs, (fs:GetFont()), size, "THICKOUTLINE")
+end
+local ShieldFont = ns.ShieldFont
+
+function ns.BuildShieldNumber()
+	local db = ns.db
+	ns.Abandon(ns.shieldHost)
+	ns.shieldHost, ns.shieldBuilt, ns.shieldError = nil, false, nil
+	-- without the game's formatter 1 charge would show as nothing: not offered
+	if not (db.shieldNumber and ns.HasCountFormatter()) then
+		return
+	end
+	-- made now, not when the game first creates the slot's button (shield up)
+	local formatter, colored = ns.ShieldFormatter()
+	if not formatter then
+		return
+	end
+	local size = db.shieldSize
+	local host = CreateFrame("Frame", nil, UIParent)
+	host:SetSize(size * 1.5, size * 1.2) -- room for two digits; move mode's box takes this size
+	host:SetFrameStrata("MEDIUM")
+	host:SetClampedToScreen(true)
+	ns.PlaceScaled(host, db.shieldPoint, 1)
+	ns.shieldHost = host
+	host.formatter, host.colored = formatter, colored
+	-- the game-driven number in a layer of its own, faded out while the sample shows
+	host.live = CreateFrame("Frame", nil, host)
+	host.live:SetAllPoints(host)
+	-- our own (not game-driven) number for /swatch test and move mode
+	host.sample = host:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+	ShieldFont(host.sample, size)
+	host.sample:SetPoint("CENTER")
+	host.sample:SetTextColor(1, 1, 1)
+	host.sample:SetText("3")
+	host.sample:Hide()
+	local def = ns.TRACKER.shield
+	local ok, err = pcall(function()
+		local container = CreateFrame("AuraContainer", nil, host.live, "CustomAuraContainerTemplate")
+		container:SetUnit(def.unit)
+		container:SetAllPoints(host)
+		ns.TrackContainer(container, def.unit)
+		local frame = container:AddAuraSlot("shieldNumber", def.filter, {
+			candidateFilters = { includeSpellIDs = IdSet(def.ids) },
+			initializeFrame = ns.SafeInit("shieldNumber", function(f)
+				pcall(f.SetMouseClickEnabled, f, false)
+				pcall(f.EnableMouseMotion, f, false)
+				f:ClearAllPoints()
+				f:SetAllPoints(host)
+				local fs = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+				ShieldFont(fs, size)
+				fs:SetPoint("CENTER", host, "CENTER")
+				fs:SetTextColor(1, 1, 1) -- the one color when the game refuses the colored rules
+				host.count = fs
+				f:SetApplicationCount(fs, { formatter = formatter })
+			end),
+		})
+		if not frame then
+			error("aura slot 'shieldNumber' unavailable")
+		end
+	end)
+	if ok then
+		ns.shieldBuilt = true
+	else
+		ns.shieldError = tostring(err):gsub("\n.*", "")
+		ns.Run("shield number", error, err)
+	end
+end
+
+-- Move mode and the test: our own number instead of the game's. Never in a
+-- fight: it would hide the real charges (a test can still run when one starts).
+function ns.ShowShieldSample(on)
+	local host = ns.shieldHost
+	on = on and not ns.InCombat()
+	if host then
+		host.live:SetAlpha(on and 0 or 1)
+		host.sample:SetShown(on)
+	end
+end
+
 -- Which trackers have a known spell, and which spell IDs each one watches:
 -- when this changes (a spell or a new rank learned on level up), the strip is
 -- rebuilt so the new icon or rank shows without /reload
@@ -1064,7 +1151,8 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 		ns.ForgetSpellCache()
 		ns.QueueReminders()
 		local known = ns.TrackerKnownKey()
-		if ns.db.tracker and ns.trackKnown and known ~= ns.trackKnown then
+		-- the shield number watches the shield's IDs too
+		if (ns.db.tracker or ns.db.shieldNumber) and ns.trackKnown and known ~= ns.trackKnown then
 			ns.Rebuild()
 		else
 			ns.trackKnown = known
@@ -1163,6 +1251,26 @@ for _, def in ipairs(ns.TRACKERS) do
 		end,
 	})
 end
+
+ns.AddMover({
+	key = "shield",
+	name = "Shield number",
+	anchor = "CENTER",
+	getFrame = function()
+		return ns.shieldHost
+	end,
+	setPoint = function(p)
+		ns.db.shieldPoint = p
+	end,
+	place = function(p)
+		if ns.shieldHost then
+			ns.PlaceScaled(ns.shieldHost, p or ns.db.shieldPoint, 1)
+		end
+	end,
+	reset = function()
+		ns.db.shieldPoint = ns.Copy(ns.DEFAULTS.shieldPoint)
+	end,
+})
 
 ns.AddMover({
 	key = "reminders",

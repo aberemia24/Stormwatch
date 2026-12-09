@@ -76,6 +76,10 @@ ns.DEFAULTS = {
 	remindEffect = "fade", -- key of an ns.REMIND_EFFECTS entry (Tracker.lua)
 	remindSpeed = 1, -- effect cycles per second
 	expireAlert = true, -- tracker icons grow and pulse while running out, pop when gone
+	-- big shield charge number (its own frame: works with the tracker off)
+	shieldNumber = false,
+	shieldSize = 48, -- font height
+	shieldPoint = { "CENTER", "UIParent", "CENTER", -190, 160 }, -- left of the overlay
 	minimapIcon = true,
 }
 
@@ -269,6 +273,7 @@ function ns.Rebuild()
 			ns.Run("overlay", ns.BuildOverlay)
 			ns.Run("clearcasting", ns.BuildClearcasting)
 			ns.Run("tracker", ns.BuildTracker)
+			ns.Run("shield number", ns.BuildShieldNumber)
 			ns.Run("reminder", ns.PlaceReminder)
 			ns.Run("reminders", ns.UpdateReminders)
 			ns.Run("glows", ns.RefreshGlows)
@@ -387,6 +392,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		ns.Rebuild()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		ns.Run("move end", ns.EndMove, "combat")
+		ns.Run("shield number sample", ns.ShowShieldSample, false)
 		ns.UpdateVisibility()
 	elseif event == "UNIT_AURA" then
 		ns.RefreshContainers("player")
@@ -456,6 +462,14 @@ local function Status()
 		built[#built + 1] = holder.def.key .. (holder.container and "" or " (|cffff6060failed|r)")
 	end
 	ns.Print("  tracker icons: " .. (not db.tracker and "off" or #built > 0 and table.concat(built, ", ") or "none"))
+	ns.Print(
+		("  shield number: %s"):format(
+			not db.shieldNumber and "off"
+				or not ns.HasCountFormatter() and "|cffff6060not possible in this client|r"
+				or ns.shieldBuilt and ("built" .. (ns.shieldHost.colored == false and " (one color)" or ""))
+				or ("|cffff6060not built|r" .. (ns.shieldError and (" (" .. ns.shieldError .. ")") or ""))
+		)
+	)
 	for key, err in pairs(ns.initErrors or {}) do
 		ns.Print(("  |cffff6060slot '%s' failed to build:|r %s"):format(key, err))
 	end

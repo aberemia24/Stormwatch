@@ -198,6 +198,17 @@ Choice("trackLayout", "Layout", {
 }, Rebuild, "On its own, every icon gets its own place. Click Move frames to drag them.")
 Slider("iconSize", "Icon size", { 24, 64, 2 }, "%d", Rebuild)
 Toggle("expireAlert", "Highlight icons that run out", "The icon grows and pulses while it is about to expire.", Rebuild)
+-- only where the game can color the count; offered() is asked when the page is built
+Toggle(
+	"shieldNumber",
+	"Big charge number",
+	"Your Lightning or Water Shield charges in big digits: white at 3 or more. Also shows with the tracker icons off.",
+	Rebuild,
+	"Yellow at 2, orange at 1"
+)
+Slider("shieldSize", "Number size", { 24, 96, 2 }, "%d", Rebuild)
+ns.SETTINGS.shieldNumber.offered = ns.HasCountFormatter
+ns.SETTINGS.shieldSize.offered = ns.HasCountFormatter
 local function Icon(key, what, tip)
 	local def = ns.TRACKER[key]
 	Toggle(def.opt, def.name, tip, Rebuild)
@@ -300,6 +311,7 @@ Hidden("ccPoint", "point", { label = "Clearcasting position" })
 Hidden("trackPoint", "point", { label = "Tracker bar position" })
 Hidden("trackPoints", "points", { label = "Separate icon positions" })
 Hidden("remindPoint", "point", { label = "Reminder position" })
+Hidden("shieldPoint", "point", { label = "Shield number position" })
 Hidden("width", "slider", { label = "Overlay width", lo = 32, hi = 1024, step = 1, fmt = "%d" })
 Hidden("height", "slider", { label = "Overlay height", lo = 16, hi = 1024, step = 1, fmt = "%d" })
 Hidden("trackBarLayout", "choice", {
@@ -325,9 +337,11 @@ end
 -- PAGES
 --------------------------------------------------
 -- rows: a setting's key, { header }, or { label, button, onClick }, where
--- noCombat disables the button in combat.
+-- noCombat disables the button in combat. A row (or setting) with offered()
+-- is left out while that returns false.
 -- The page's diamond is lit while one of onKeys is on (and mainKey, when the
--- page has a switch above them all). No onKeys: no diamond.
+-- page has a switch above them all), or one of ownKeys, which mainKey does not
+-- switch off. No onKeys: no diamond.
 ns.PAGES = {
 	{
 		key = "maelstrom",
@@ -360,6 +374,7 @@ ns.PAGES = {
 		name = "Tracker icons",
 		mainKey = "tracker",
 		onKeys = {},
+		ownKeys = { "shieldNumber" },
 		rows = { "tracker", "trackLayout", "iconSize", "expireAlert", { header = "Icons" } },
 	},
 	{ key = "clearcasting", name = "Clearcasting", onKeys = { "cc" }, rows = { "cc", "ccScale" } },
@@ -404,12 +419,26 @@ for _, page in ipairs(ns.PAGES) do
 			page.rows[#page.rows + 1] = def.opt
 			page.rows[#page.rows + 1] = "trackFree_" .. def.key
 		end
+		page.rows[#page.rows + 1] = { header = "Shield number", offered = ns.HasCountFormatter }
+		page.rows[#page.rows + 1] = "shieldNumber"
+		page.rows[#page.rows + 1] = "shieldSize"
 	end
+end
+
+-- Is this row (a key or a table) on the page now?
+function ns.Offered(entry)
+	local s = type(entry) == "table" and entry or ns.SETTINGS[entry]
+	return not s.offered or s.offered() == true
 end
 
 -- Can anything on this page show or play?
 function ns.PageLit(page)
 	local db = ns.db
+	for _, key in ipairs(page.ownKeys or {}) do
+		if db[key] and ns.Offered(key) then
+			return true
+		end
+	end
 	if page.mainKey and not db[page.mainKey] then
 		return false
 	end
