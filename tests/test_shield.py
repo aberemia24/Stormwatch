@@ -247,6 +247,16 @@ TESTS = {
       local old, known, quiet = ns.shieldHost, ns.trackKnown, ns.soundQuietUntil
       now = now + 10; setRank(900002); fire("SPELLS_CHANGED"); flush()
       assert(ns.trackKnown ~= known and ns.shieldHost == old and ns.soundQuietUntil == quiet); clean()''',
+    "hidden while dead or traveling, except in move mode": r'''
+      UnitIsDeadOrGhost = function() return true end
+      login({ shieldNumber = true }); local host = ns.shieldHost
+      assert(host.alpha == 0)
+      ns.SetUnlocked(true); assert(host.alpha == 1)
+      ns.SetUnlocked(false); assert(host.alpha == 0)
+      UnitIsDeadOrGhost = function() return false end
+      ns.UpdateStripAlpha(); assert(host.alpha == 1)
+      UnitOnTaxi = function() return true end
+      ns.UpdateStripAlpha(); assert(host.alpha == 0); clean()''',
     "built after combat, never in it": r'''
       login(nil); fight(true); ns.ChangeSetting("shieldNumber", true); flush()
       assert(ns.shieldHost == nil); fight(false); assert(ns.shieldHost and ns.shieldBuilt); clean()''',

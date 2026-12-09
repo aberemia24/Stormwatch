@@ -652,6 +652,7 @@ function ns.BuildShieldNumber()
 	end
 	ns.TrackContainer(container, def.unit)
 	ns.shieldHost, ns.shieldBuilt = host, true
+	ns.UpdateStripAlpha()
 end
 
 -- Move mode and the test: our own number instead of the game's. Never in a
@@ -687,11 +688,15 @@ end
 
 -- The whole strip hides while you are dead, a ghost, on a flight path or
 -- flying: a red "shield missing" icon means nothing then. Move mode and
--- the test keep it visible so it can still be placed.
+-- the test keep it visible so it can still be placed. The big shield number
+-- hides with it.
 function ns.UpdateStripAlpha()
+	local away = (UnitIsDeadOrGhost("player") or ns.Traveling()) and not ns.unlocked and not ns.previewing
 	if ns.trackHost then
-		local away = (UnitIsDeadOrGhost("player") or ns.Traveling()) and not ns.unlocked and not ns.previewing
 		ns.trackHost:SetAlpha(away and 0 or 1)
+	end
+	if ns.shieldHost then
+		ns.shieldHost:SetAlpha(away and 0 or 1)
 	end
 end
 
