@@ -155,20 +155,6 @@ local function ShownFrom(f, n)
 	return g
 end
 
--- Can the game format counts for us? Without it 1 charge shows as nothing,
--- so the big shield number is not offered. Tried once, then remembered.
-local canFormat
-function ns.HasCountFormatter()
-	if canFormat == nil then
-		canFormat = false
-		if C_StringUtil and C_StringUtil.CreateNumericRuleFormatter and Enum and Enum.NumericRuleFormatRounding then
-			local ok, f = pcall(C_StringUtil.CreateNumericRuleFormatter)
-			canFormat = ok and f ~= nil
-		end
-	end
-	return canFormat
-end
-
 -- One formatter rule per format: formats[i] is used from i - 1 on
 local function CountRules(formats)
 	local down = Enum.NumericRuleFormatRounding.Down
@@ -210,17 +196,30 @@ end
 -- refused the color codes; then the plain rules, in one color.
 -- Returns the formatter and whether it took the colors; nil without one.
 local SHIELD_FORMATS = { "%d", "|cffff7300%d|r", "|cffffd11a%d|r", "|cffffffff%d|r" }
-function ns.ShieldFormatter()
+local function CreateShieldFormatter()
 	local f = NewFormatter()
 	if not f then
 		return nil
 	end
 	local colored = pcall(f.SetBreakpoints, f, CountRules(SHIELD_FORMATS))
-	if not colored then
-		pcall(f.SetBreakpoints, f, CountRules({ "%d" }))
+	if colored or pcall(f.SetBreakpoints, f, CountRules({ "%d" })) then
+		return f, colored
 	end
-	ns.shieldColors = colored -- for the settings preview
-	return f, colored
+end
+
+-- The settings and live slot use the same validated rules for this session.
+local shieldFormatter, shieldColored
+function ns.ShieldFormatter()
+	if shieldFormatter == nil then
+		shieldFormatter, shieldColored = CreateShieldFormatter()
+		shieldFormatter = shieldFormatter or false
+	end
+	return shieldFormatter or nil, shieldColored
+end
+
+function ns.HasCountFormatter()
+	local formatter, colored = ns.ShieldFormatter()
+	return formatter ~= nil, colored
 end
 
 -- Play an ns.SOUNDS entry by key (a file of ours or a game sound kit) on the

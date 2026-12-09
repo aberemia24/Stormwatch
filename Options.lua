@@ -198,13 +198,13 @@ Choice("trackLayout", "Layout", {
 }, Rebuild, "On its own, every icon gets its own place. Click Move frames to drag them.")
 Slider("iconSize", "Icon size", { 24, 64, 2 }, "%d", Rebuild)
 Toggle("expireAlert", "Highlight icons that run out", "The icon grows and pulses while it is about to expire.", Rebuild)
--- only where the game can color the count; offered() is asked when the page is built
+-- Only where the game can format the count, with or without colors.
 Toggle(
 	"shieldNumber",
 	"Big charge number",
-	"Your Lightning or Water Shield charges in big digits: white at 3 or more. Also shows with the tracker icons off.",
+	"Your Lightning or Water Shield charges in big digits. White at 3 or more, yellow at 2 and orange at 1 when supported. Otherwise the number is white. Also shows with the tracker icons off.",
 	Rebuild,
-	"Yellow at 2, orange at 1"
+	"Colors show when charges run low, if supported"
 )
 Slider("shieldSize", "Number size", { 24, 96, 2 }, "%d", Rebuild)
 ns.SETTINGS.shieldNumber.offered = ns.HasCountFormatter

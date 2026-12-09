@@ -10,17 +10,40 @@ from stubs import run
 # Records what the shield number's aura slot was given
 HELP = r'''
 slots = {}
+shieldAuras = {}
 local create = CreateFrame
 function CreateFrame(kind, name, parent, template)
   local o = create(kind, name, parent, template)
+  if kind == "Frame" and failShieldSample then
+    local createFont = o.CreateFontString
+    function o:CreateFontString(...)
+      if self.formatter then failedShieldHost = self; error("cannot create shield sample") end
+      return createFont(self, ...)
+    end
+  end
   if kind == "AuraContainer" then
     local add = o.AddAuraSlot
+    function o:SetUnit(unit) self.unit = unit end
+    function o:UpdateAllAuras()
+      local slot = self.shieldSlot
+      if not (slot and slot.fs) then return end
+      local aura = shieldAuras[self.unit]
+      local matches = aura and slot.filter == "HELPFUL" and slot.opts.candidateFilters.includeSpellIDs[aura.id]
+      slot.fs:SetText(matches and slot.formatter:FormatNumber(aura.charges) or "")
+    end
     function o:AddAuraSlot(key, filter, opts)
       local init, slot = opts.initializeFrame, { container = self, filter = filter, opts = opts }
       slots[key] = slot
-      -- deferInit: like the game, the button is made later (when the aura is first up)
+      if key == "shieldNumber" then
+        self.shieldSlot = slot
+        if failShieldSlot then return nil end
+      end
       opts.initializeFrame = function(f)
-        function f:SetApplicationCount(fs, o2) slot.fs, slot.formatter = fs, o2 and o2.formatter end
+        function f:SetApplicationCount(fs, o2)
+          if key == "shieldNumber" and failShieldBinding then error("cannot bind shield count") end
+          slot.fs, slot.formatter = fs, o2 and o2.formatter
+        end
+        -- Allow the test to run the initializer separately from slot registration.
         slot.init = function() init(f) end
         if not deferInit then slot.init() end
       end
@@ -46,11 +69,18 @@ function noFormatter()
   login({ shieldNumber = true }); clean()
   assert(ns.shieldHost == nil and slots.shieldNumber == nil and not ns.HasCountFormatter())
   open(); local list, p = go("tracker")
-  assert(list.controls.shieldNumber == nil and not text(list, "Shield number") and not p.number:IsShown())
+  assert(list.controls.shieldNumber == nil and list.controls.shieldSize == nil)
+  assert(not text(list, "Shield number") and not p.number:IsShown())
   ns.ChangeSetting("tracker", false); assert(not W.nav.tracker.diamond.lit)
   SlashCmdList.STORMWATCH("status"); assert(said("not possible")); clean()
 end
 function number(n) return slots.shieldNumber.formatter:FormatNumber(n) end
+function simulateRank(baseID, name, rank)
+  local spellName, spellInfo = C_Spell.GetSpellName, C_Spell.GetSpellInfo
+  C_Spell.GetSpellName = function(id) if id == baseID then return name end; return spellName(id) end
+  C_Spell.GetSpellInfo = function(query) if query == name then return { spellID = rank } end; return spellInfo(query) end
+  return function(newRank) rank = newRank end
+end
 '''
 
 TESTS = {
@@ -63,6 +93,18 @@ TESTS = {
       assert(slot.fs == host.count and slot.filter == "HELPFUL" and slot.opts.candidateFilters.includeSpellIDs[324])
       assert(ns.liveContainers[slot.container] == "player" and slot.container.parent == host.live)
       SlashCmdList.STORMWATCH("status"); assert(said("shield number: built") and not said("one color"))''',
+    "player aura changes show and clear Water Shield even with a shield on the target": r'''
+      login({ shieldNumber = true, tracker = false })
+      local slot = slots.shieldNumber
+      assert(slot.container.unit == "player")
+      shieldAuras.target = { id = 324, charges = 5 }
+      fire("UNIT_AURA", "player"); assert(slot.fs.txt == "")
+      shieldAuras.player = { id = 52127, charges = 2 }
+      fire("UNIT_AURA", "player"); assert(slot.fs.txt == "|cffffd11a2|r")
+      shieldAuras.player.charges = 1
+      fire("UNIT_AURA", "player"); assert(slot.fs.txt == "|cffff73001|r")
+      shieldAuras.player = nil
+      fire("UNIT_AURA", "player"); assert(slot.fs.txt == ""); clean()''',
     "status knows about refused colors before the slot's button exists": r'''
       deferInit, formatterRejectsColors = true, true
       login({ shieldNumber = true }); clean()
@@ -75,6 +117,15 @@ TESTS = {
       C_StringUtil.CreateNumericRuleFormatter = function() return nil end; noFormatter()''',
     "a formatter that fails to be made: no row, nothing built": r'''
       C_StringUtil.CreateNumericRuleFormatter = function() error("no formatter") end; noFormatter()''',
+    "rejection of both rule sets leaves the number unavailable": r'''
+      local create = C_StringUtil.CreateNumericRuleFormatter
+      local tried = 0
+      C_StringUtil.CreateNumericRuleFormatter = function()
+        local f = create()
+        f.SetBreakpoints = function() tried = tried + 1; error("format rules rejected") end
+        return f
+      end
+      noFormatter(); assert(tried == 2)''',
     "the preview never makes a formatter, also in combat": r'''
       login({ shieldNumber = true }); local made = 0
       local create = C_StringUtil.CreateNumericRuleFormatter
@@ -98,6 +149,41 @@ TESTS = {
       assert(ns.shieldHost.colored == false and number(1) == "1" and number(2) == "2" and number(3) == "3")
       SlashCmdList.STORMWATCH("status"); assert(said("built (one color)"))
       open(); local _, p = go("tracker"); assert(p.number:IsShown() and p.digits.txt == "2"); clean()''',
+    "enabling the number previews white immediately when colored rules are refused": r'''
+      formatterRejectsColors = true; login(nil); open(); local list, page = go("tracker")
+      click(list.controls.shieldNumber)
+      assert(ns.shieldHost == nil and page.number:IsShown() and page.digits.txt == "2")
+      flush(); assert(ns.shieldHost.colored == false and number(2) == page.digits.txt); clean()''',
+    "a failed slot leaves no active host, container or move handle": r'''
+      failShieldSlot = true; login({ shieldNumber = true })
+      local container = slots.shieldNumber.container
+      assert(not ns.shieldHost and not ns.shieldBuilt and ns.liveContainers[container] == nil)
+      assert(not container:IsVisible() and said("unavailable"))
+      ns.SetUnlocked(true); assert(handle("overlay") and not handle("shield")); ns.SetUnlocked(false)
+      failShieldSlot = false; ns.Rebuild(); flush(); assert(ns.shieldHost and ns.shieldBuilt)''',
+    "failure while creating the sample leaves Move and Test available": r'''
+      failShieldSample = true; login({ shieldNumber = true }); open()
+      assert(not ns.shieldHost and failedShieldHost and not failedShieldHost:IsShown())
+      click(W.move); assert(ns.unlocked and handle("overlay") and not handle("shield")); click(button("Done"))
+      click(W.test); assert(ns.previewing and ns.overlayHost.preview:IsShown()); flush(); assert(W:IsShown())
+      assert(said("cannot create shield sample"))''',
+    "a failed count binding never reports a built shield number": r'''
+      deferInit, failShieldBinding = true, true; login({ shieldNumber = true })
+      assert(ns.shieldHost and ns.shieldBuilt)
+      slots.shieldNumber.init(); assert(ns.initErrors.shieldNumber)
+      prints = {}; SlashCmdList.STORMWATCH("status")
+      assert(said("not built") and said("cannot bind shield count") and not said("shield number: built"))
+      ns.SetUnlocked(true); assert(not handle("shield") and not ns.shieldHost.sample:IsShown()); ns.SetUnlocked(false)
+      deferInit, failShieldBinding = false, false; ns.Rebuild(); flush()
+      prints = {}; SlashCmdList.STORMWATCH("status")
+      assert(said("shield number: built") and not ns.initErrors.shieldNumber)''',
+    "a synchronous count binding failure retires the partial frame": r'''
+      failShieldBinding = true; login({ shieldNumber = true })
+      local container = slots.shieldNumber.container
+      assert(not ns.shieldHost and not ns.shieldBuilt and not container:IsVisible())
+      assert(ns.liveContainers[container] == nil and ns.initErrors.shieldNumber)
+      SlashCmdList.STORMWATCH("status")
+      assert(said("not built") and said("cannot bind shield count") and not said("shield number: built"))''',
     "no formatter: the option is not offered and nothing is built": r'''
       C_StringUtil = nil
       login({ shieldNumber = true }); clean()
@@ -113,6 +199,7 @@ TESTS = {
       click(list.controls.shieldNumber); assert(ns.db.shieldNumber and p.number:IsShown() and p.digits.txt == "|cffffd11a2|r")
       list.controls.shieldSize.slider:SetValue(80); assert(ns.db.shieldSize == 80 and p.digits.font[2] == 60)
       flush(); assert(ns.shieldHost.sample.font[2] == 80 and ns.shieldHost.w == 120)
+      assert(slots.shieldNumber.fs.font[2] == 80)
       ns.ChangeSetting("tracker", false)
       assert(W.nav.tracker.diamond.lit and p.number:IsShown() and W.stage.caption.txt:find("shield number", 1, true))
       ns.ChangeSetting("shieldNumber", false); assert(not W.nav.tracker.diamond.lit and not p.number:IsShown())
@@ -147,9 +234,19 @@ TESTS = {
       x, y = ns.shieldHost:GetCenter(); assert(x == 960 - 190 and y == 540 + 160)
       ns.SetUnlocked(false); clean()''',
     "a new shield rank rebuilds it with the tracker off": r'''
+      local setRank = simulateRank(324, "Ranked Shield", 900001)
       login({ shieldNumber = true, tracker = false }); local old = ns.shieldHost
-      ns.trackKnown = "old"; fire("SPELLS_CHANGED"); flush()
+      assert(slots.shieldNumber.opts.candidateFilters.includeSpellIDs[900001])
+      setRank(900002); fire("SPELLS_CHANGED"); flush()
+      local ids = slots.shieldNumber.opts.candidateFilters.includeSpellIDs
+      assert(ids[900002] and not ids[900001])
       assert(ns.shieldHost ~= old and ns.shieldHost and not old:IsShown()); clean()''',
+    "an unrelated tracker rank cannot rebuild the shield-only setup": r'''
+      local setRank = simulateRank(8050, "Ranked Flame Shock", 900001)
+      login({ shieldNumber = true, tracker = false })
+      local old, known, quiet = ns.shieldHost, ns.trackKnown, ns.soundQuietUntil
+      now = now + 10; setRank(900002); fire("SPELLS_CHANGED"); flush()
+      assert(ns.trackKnown ~= known and ns.shieldHost == old and ns.soundQuietUntil == quiet); clean()''',
     "built after combat, never in it": r'''
       login(nil); fight(true); ns.ChangeSetting("shieldNumber", true); flush()
       assert(ns.shieldHost == nil); fight(false); assert(ns.shieldHost and ns.shieldBuilt); clean()''',

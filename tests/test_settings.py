@@ -326,6 +326,20 @@ TESTS = {
       ns.FindBoltButtons = findBoltButtons
       click(W.test); assert(not W:IsShown() and ns.previewing)
       flush(); assert(W:IsShown() and not ns.previewing and errors == 1)''',
+    "a caught sample-show failure restores the window immediately": r'''
+      login({ shieldNumber = true }); open()
+      local sample = ns.overlayHost.preview
+      local setShown = sample.SetShown
+      sample.SetShown = function(self, on)
+        if on then error("cannot show test sample") end
+        setShown(self, on)
+      end
+      click(W.test)
+      assert(W:IsShown() and not ns.previewing and not ns.previewToken and said("cannot show test sample"))
+      assert(not sample:IsShown() and not ns.ccHost.preview[1]:IsShown() and not ns.shieldHost.sample:IsShown())
+      assert(ns.shieldHost.live.alpha == 1)
+      sample.SetShown = setShown; click(W.test); assert(ns.previewing and not W:IsShown())
+      flush(); assert(W:IsShown() and not ns.previewing and errors == 1)''',
     "the timed reminder sample sits below the window and stops on disable": r'''
       login(nil); open(); go("reminders")
       local reminder = reminderFrame()

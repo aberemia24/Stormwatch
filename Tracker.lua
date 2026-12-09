@@ -124,6 +124,15 @@ local function IdSet(list)
 	return set
 end
 
+local function SpellIDsKey(set)
+	local ids = {}
+	for id in pairs(set) do
+		ids[#ids + 1] = id
+	end
+	table.sort(ids)
+	return table.concat(ids, ",")
+end
+
 local function AnyKnown(list)
 	for _, id in ipairs(list) do
 		if Known(id) then
@@ -573,46 +582,48 @@ function ns.ShieldFont(fs, size)
 	pcall(fs.SetFont, fs, (fs:GetFont()), size, "THICKOUTLINE")
 end
 local ShieldFont = ns.ShieldFont
+local shieldKnown
 
 function ns.BuildShieldNumber()
 	local db = ns.db
 	ns.Abandon(ns.shieldHost)
 	ns.shieldHost, ns.shieldBuilt, ns.shieldError = nil, false, nil
+	ns.initErrors.shieldNumber = nil
+	shieldKnown = nil
 	-- without the game's formatter 1 charge would show as nothing: not offered
-	if not (db.shieldNumber and ns.HasCountFormatter()) then
+	if not db.shieldNumber then
 		return
 	end
-	-- made now, not when the game first creates the slot's button (shield up)
 	local formatter, colored = ns.ShieldFormatter()
 	if not formatter then
 		return
 	end
-	local size = db.shieldSize
-	local host = CreateFrame("Frame", nil, UIParent)
-	host:SetSize(size * 1.5, size * 1.2) -- room for two digits; move mode's box takes this size
-	host:SetFrameStrata("MEDIUM")
-	host:SetClampedToScreen(true)
-	ns.PlaceScaled(host, db.shieldPoint, 1)
-	ns.shieldHost = host
-	host.formatter, host.colored = formatter, colored
-	-- the game-driven number in a layer of its own, faded out while the sample shows
-	host.live = CreateFrame("Frame", nil, host)
-	host.live:SetAllPoints(host)
-	-- our own (not game-driven) number for /swatch test and move mode
-	host.sample = host:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-	ShieldFont(host.sample, size)
-	host.sample:SetPoint("CENTER")
-	host.sample:SetTextColor(1, 1, 1)
-	host.sample:SetText("3")
-	host.sample:Hide()
 	local def = ns.TRACKER.shield
+	local ids = IdSet(def.ids)
+	shieldKnown = SpellIDsKey(ids)
+	local size = db.shieldSize
+	local host, container
 	local ok, err = pcall(function()
-		local container = CreateFrame("AuraContainer", nil, host.live, "CustomAuraContainerTemplate")
+		host = CreateFrame("Frame", nil, UIParent)
+		host:SetSize(size * 1.5, size * 1.2) -- room for two digits; move mode's box takes this size
+		host:SetFrameStrata("MEDIUM")
+		host:SetClampedToScreen(true)
+		ns.PlaceScaled(host, db.shieldPoint, 1)
+		host.formatter, host.colored = formatter, colored
+		-- The game-driven number fades out while our sample is shown.
+		host.live = CreateFrame("Frame", nil, host)
+		host.live:SetAllPoints(host)
+		host.sample = host:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+		ShieldFont(host.sample, size)
+		host.sample:SetPoint("CENTER")
+		host.sample:SetTextColor(1, 1, 1)
+		host.sample:SetText("3")
+		host.sample:Hide()
+		container = CreateFrame("AuraContainer", nil, host.live, "CustomAuraContainerTemplate")
 		container:SetUnit(def.unit)
 		container:SetAllPoints(host)
-		ns.TrackContainer(container, def.unit)
 		local frame = container:AddAuraSlot("shieldNumber", def.filter, {
-			candidateFilters = { includeSpellIDs = IdSet(def.ids) },
+			candidateFilters = { includeSpellIDs = ids },
 			initializeFrame = ns.SafeInit("shieldNumber", function(f)
 				pcall(f.SetMouseClickEnabled, f, false)
 				pcall(f.EnableMouseMotion, f, false)
@@ -622,27 +633,32 @@ function ns.BuildShieldNumber()
 				ShieldFont(fs, size)
 				fs:SetPoint("CENTER", host, "CENTER")
 				fs:SetTextColor(1, 1, 1) -- the one color when the game refuses the colored rules
-				host.count = fs
 				f:SetApplicationCount(fs, { formatter = formatter })
+				host.count = fs
 			end),
 		})
 		if not frame then
 			error("aura slot 'shieldNumber' unavailable")
 		end
 	end)
-	if ok then
-		ns.shieldBuilt = true
-	else
+	if not ok then
+		ns.Abandon(host)
 		ns.shieldError = tostring(err):gsub("\n.*", "")
 		ns.Run("shield number", error, err)
+		return
+	elseif ns.initErrors.shieldNumber then
+		ns.Abandon(host)
+		return
 	end
+	ns.TrackContainer(container, def.unit)
+	ns.shieldHost, ns.shieldBuilt = host, true
 end
 
 -- Move mode and the test: our own number instead of the game's. Never in a
 -- fight: it would hide the real charges (a test can still run when one starts).
 function ns.ShowShieldSample(on)
 	local host = ns.shieldHost
-	on = on and not ns.InCombat()
+	on = on and not ns.InCombat() and not ns.initErrors.shieldNumber
 	if host then
 		host.live:SetAlpha(on and 0 or 1)
 		host.sample:SetShown(on)
@@ -656,12 +672,7 @@ function ns.TrackerKnownKey()
 	local parts = {}
 	for _, def in ipairs(ns.TRACKERS) do
 		if Available(def) then
-			local ids = {}
-			for id in pairs(IdSet(def.ids)) do
-				ids[#ids + 1] = id
-			end
-			table.sort(ids)
-			parts[#parts + 1] = def.key .. "=" .. table.concat(ids, ",")
+			parts[#parts + 1] = def.key .. "=" .. SpellIDsKey(IdSet(def.ids))
 		else
 			parts[#parts + 1] = def.key .. "=-"
 		end
@@ -1151,8 +1162,11 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 		ns.ForgetSpellCache()
 		ns.QueueReminders()
 		local known = ns.TrackerKnownKey()
-		-- the shield number watches the shield's IDs too
-		if (ns.db.tracker or ns.db.shieldNumber) and ns.trackKnown and known ~= ns.trackKnown then
+		local trackerChanged = ns.db.tracker and ns.trackKnown and known ~= ns.trackKnown
+		local shieldChanged = ns.db.shieldNumber
+			and shieldKnown
+			and SpellIDsKey(IdSet(ns.TRACKER.shield.ids)) ~= shieldKnown
+		if trackerChanged or shieldChanged then
 			ns.Rebuild()
 		else
 			ns.trackKnown = known
@@ -1257,7 +1271,7 @@ ns.AddMover({
 	name = "Shield number",
 	anchor = "CENTER",
 	getFrame = function()
-		return ns.shieldHost
+		return not ns.initErrors.shieldNumber and ns.shieldHost or nil
 	end,
 	setPoint = function(p)
 		ns.db.shieldPoint = p

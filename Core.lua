@@ -462,12 +462,13 @@ local function Status()
 		built[#built + 1] = holder.def.key .. (holder.container and "" or " (|cffff6060failed|r)")
 	end
 	ns.Print("  tracker icons: " .. (not db.tracker and "off" or #built > 0 and table.concat(built, ", ") or "none"))
+	local shieldError = ns.initErrors.shieldNumber or ns.shieldError
 	ns.Print(
 		("  shield number: %s"):format(
 			not db.shieldNumber and "off"
 				or not ns.HasCountFormatter() and "|cffff6060not possible in this client|r"
-				or ns.shieldBuilt and ("built" .. (ns.shieldHost.colored == false and " (one color)" or ""))
-				or ("|cffff6060not built|r" .. (ns.shieldError and (" (" .. ns.shieldError .. ")") or ""))
+				or ns.shieldBuilt and not shieldError and ("built" .. (ns.shieldHost.colored == false and " (one color)" or ""))
+				or ("|cffff6060not built|r" .. (shieldError and (" (" .. shieldError .. ")") or ""))
 		)
 	)
 	for key, err in pairs(ns.initErrors or {}) do

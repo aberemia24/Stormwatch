@@ -194,12 +194,14 @@ function BUILD.tracker(f)
 
 	return function()
 		local db = ns.db
-		local showNumber = db.shieldNumber and ns.HasCountFormatter()
+		local showNumber, colored = false, false
+		if db.shieldNumber then
+			showNumber, colored = ns.HasCountFormatter()
+		end
 		number:SetShown(showNumber)
 		if showNumber then
 			ns.ShieldFont(digits, db.shieldSize * TEXT_SHARE)
-			-- what the real build learned; not built yet: colored, as in game so far
-			digits:SetText(ns.shieldColors ~= false and "|cffffd11a2|r" or "2")
+			digits:SetText(colored and "|cffffd11a2|r" or "2")
 			digits:SetTextColor(1, 1, 1)
 		end
 		local size, gap, apart = db.iconSize, 4, 28
