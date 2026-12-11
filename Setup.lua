@@ -23,6 +23,7 @@ local STEPS = {
 				{ key = "tracker", label = "Tracker icons" },
 			},
 			{
+				{ key = "ssTrackGlow", label = "Stormstrike glow on the tracker" },
 				{ key = "cc", label = "Clearcasting alert" },
 				{ key = "reminders", label = "Pre-pull reminders" },
 				{ key = "shieldNumber", label = "Big shield number" },

@@ -182,7 +182,8 @@ TESTS = {
       assert(p.overlay:IsShown() and W.stage.caption.txt:find("Only show in combat", 1, true))
       local s = p.overlay:GetScale(); ns.ChangeSetting("scale", 2); assert(math.abs(p.overlay:GetScale() - 2 * s) < 1e-9)
       ns.ChangeSetting("overlay", false); assert(not p.overlay:IsShown())
-      _, p = go("stormstrike"); assert(p.icon.glows.ring:IsShown()); ns.ChangeSetting("ssAlert", false); assert(not p.icon.glows.ring:IsShown())
+      _, p = go("stormstrike"); assert(p.icon.glows.ring:IsShown()); ns.ChangeSetting("ssAlert", false); assert(p.icon.glows.ring:IsShown())
+      assert(W.stage.caption.txt:find("tracker icon only", 1, true)); ns.ChangeSetting("ssTrackGlow", false); assert(not p.icon.glows.ring:IsShown())
       _, p = go("tracker"); assert(p.icons.shield:IsShown()); ns.ChangeSetting("trackShield", false); assert(not p.icons.shield:IsShown())
       ns.ChangeSetting("tracker", false); for _, i in pairs(p.icons) do assert(not i:IsShown()) end
       _, p = go("clearcasting")
@@ -198,6 +199,42 @@ TESTS = {
       now = now + 0.5; p.holder.scripts.OnUpdate(p.holder)
       assert(p.text.scale == 1.25 and math.abs(p.holder:GetScale() * 900 * p.text.scale - 730) < 1e-9)
       for i = n + 1, #frames do assert(frames[i].kind ~= "AuraContainer") end; clean()''',
+    "the tracker's Stormstrike icon glows while Stormstrike is ready, apart from the buttons": r'''
+      cdActive = false
+      C_Spell.GetSpellCooldown = function() return { isActive = cdActive, isOnGCD = false } end
+      login({ ssAlert = false, ssSound = false, ssTrackGlow = true })
+      local holder
+      for _, h in ipairs(ns.trackIcons) do if h.def.key == "stormstrike" then holder = h end end
+      local g = assert(ns.ssTrackGlow); assert(holder and g.parent == holder and not g:IsShown())
+      local poll
+      for _, f in ipairs(frames) do if f.events.SPELL_UPDATE_COOLDOWN and f.scripts.OnUpdate then poll = f end end
+      -- only the tracker glow on: the cooldown is still read, by the event and by the poll
+      fight(true); fire("SPELL_UPDATE_COOLDOWN"); assert(g:IsShown())
+      cdActive = true; fire("SPELL_UPDATE_COOLDOWN"); assert(not g:IsShown())
+      cdActive = false; poll.scripts.OnUpdate(poll, 0.2); assert(g:IsShown())
+      -- the bars changing in a fight do not touch it
+      ns.ButtonsChanged(); assert(g:IsShown())
+      -- switched off in the fight: gone at once, rebuilt without it after
+      ns.ChangeSetting("ssTrackGlow", false); assert(not g:IsShown())
+      fight(false); flush(); assert(ns.ssTrackGlow == nil and not g:IsShown()); clean()''',
+    "the tracker's Stormstrike glow: preview, style, rebuilds and its icon off": r'''
+      login(nil); local g = assert(ns.ssTrackGlow); assert(g.style == "proc")
+      open(); click(W.test); assert(g:IsShown()); flush(); assert(not g:IsShown())
+      ns.ChangeSetting("glowStyle", "ring"); flush()
+      local g2 = assert(ns.ssTrackGlow); assert(g2 ~= g and g2.style == "ring" and not g:IsShown())
+      ns.ChangeSetting("iconSize", 50); flush()
+      local n = 0
+      for _, f in ipairs(frames) do if f.style and f.parent and f.parent.def and f:IsShown() ~= nil and f.parent:IsShown() and f.parent.def.key == "stormstrike" and f.parent:GetParent() == ns.trackHost then n = n + 1 end end
+      assert(n == 1, n)
+      ns.ChangeSetting("trackStormstrike", false); flush(); assert(ns.ssTrackGlow == nil)
+      ns.ChangeSetting("tracker", false); flush(); assert(ns.ssTrackGlow == nil); clean()''',
+    "who switched the Stormstrike glow off does not get the tracker glow": r'''
+      login({ ssAlert = false }); assert(ns.db.ssTrackGlow == false and ns.ssTrackGlow == nil)
+      ns.ReplaceSettings({ ssAlert = true }); assert(ns.db.ssTrackGlow == true)
+      ns.ReplaceSettings({ ssAlert = false }); assert(ns.db.ssTrackGlow == false)
+      ns.ReplaceSettings({ ssAlert = false, ssTrackGlow = true }); assert(ns.db.ssTrackGlow == true); flush(); clean()''',
+    "a new or 1.5 profile with the Stormstrike glow on gets the tracker glow": r'''
+      login({ ssAlert = true }); assert(ns.db.ssTrackGlow == true and ns.ssTrackGlow); clean()''',
     "the tracker layout choice immediately rearranges preview icons": r'''
       login(nil); open(); local list, p = go("tracker")
       local first, second = p.icons.flameShock, p.icons.stormstrike

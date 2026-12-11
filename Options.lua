@@ -186,6 +186,17 @@ Toggle(
 	Rebuild,
 	"In combat, while it is off cooldown"
 )
+Toggle(
+	"ssTrackGlow",
+	"Glow the tracker icon",
+	"Glows the Stormstrike icon of the tracker while Stormstrike is ready. Needs that icon on and an enemy selected.",
+	function()
+		-- switched off in a fight: the glow goes now, the rebuild after combat
+		ns.Run("stormstrike", ns.UpdateSSGlows)
+		Rebuild()
+	end,
+	"In combat, while it is off cooldown"
+)
 Toggle("ssSound", "Play a sound", "Plays in combat when Stormstrike comes off cooldown.")
 Choice("ssSoundName", "Sound", sounds, Hear)
 
@@ -381,8 +392,8 @@ ns.PAGES = {
 	{
 		key = "stormstrike",
 		name = "Stormstrike",
-		onKeys = { "ssAlert", "ssSound" },
-		rows = { "ssAlert", "ssSound", "ssSoundName" },
+		onKeys = { "ssAlert", "ssTrackGlow", "ssSound" },
+		rows = { "ssAlert", "ssTrackGlow", "ssSound", "ssSoundName" },
 	},
 	{
 		key = "tracker",

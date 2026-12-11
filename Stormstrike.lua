@@ -9,6 +9,7 @@ local _, ns = ...
 -- Start time and duration are secret, so there are no cooldown numbers.
 -- It does not depend on the 5-stack sound or the Lightning Bolt glow settings.
 ns.ssGlows = {} -- button -> our glow frame (kept apart from ns.glowHosts)
+ns.ssTrackGlow = nil -- the same glow on the tracker's Stormstrike icon (built by BuildTracker)
 local ss = { inCombat = false, lastSound = 0 } -- state: "ready", "cd" or nil (unknown)
 local ssFailed = {} -- button -> style that failed, so it is not retried every scan
 local bindingsValid = false
@@ -22,10 +23,14 @@ end
 function ns.UpdateSSGlows()
 	local db = ns.db
 	local preview = not ss.inCombat and ns.previewing
-	local ready = db and db.ssAlert and ss.inCombat and ss.state == "ready"
-	local on = bindingsValid and (preview or ready) or false
+	local ready = ss.inCombat and ss.state == "ready"
+	local on = db and db.ssAlert and bindingsValid and (preview or ready) or false
 	for _, g in pairs(ns.ssGlows) do
 		g:SetShown(on == true)
+	end
+	-- the tracker icon does not depend on the action bars
+	if ns.ssTrackGlow then
+		ns.ssTrackGlow:SetShown((db and db.ssTrackGlow and (preview or ready)) == true)
 	end
 end
 
@@ -38,17 +43,19 @@ function ns.InvalidateSSGlows()
 	end
 end
 
-local function BuildSSGlow(btn, style)
-	local w, h = ns.ButtonSize(btn)
+local function BuildSSGlow(btn, style, w, h, level)
+	if not w then
+		w, h = ns.ButtonSize(btn)
+	end
 	local g = CreateFrame("Frame", nil, btn)
 	g:SetSize(ns.GlowSize(style, w, h))
 	g:SetPoint("CENTER", btn, "CENTER")
-	g:SetFrameLevel(btn:GetFrameLevel() + 8)
+	g:SetFrameLevel(btn:GetFrameLevel() + (level or 8))
 	g.style = style
+	g:Hide() -- before the art: if it fails halfway, nothing is left on screen
 	local art = g:CreateTexture(nil, "ARTWORK")
 	art:SetAllPoints(g)
 	ns.GlowArt(g, art, style, nil, g)
-	g:Hide()
 	return g
 end
 
@@ -81,6 +88,21 @@ function ns.RefreshSSGlows()
 		end
 	end
 	bindingsValid = true
+	ns.UpdateSSGlows()
+end
+
+-- Out of combat only (from BuildTracker): the glow on the tracker's Stormstrike
+-- icon. A plain frame on the icon's holder, above the game-driven slot (holder
+-- level + 10, its cooldown and text a few levels higher), so the opaque icon
+-- does not cover it. The holder goes with every rebuild, and so does the glow.
+function ns.BuildSSTrackGlow(holder)
+	ns.ssTrackGlow = nil
+	local db = ns.db
+	if not db.ssTrackGlow then
+		return
+	end
+	local size = holder:GetWidth()
+	ns.ssTrackGlow = BuildSSGlow(holder, db.glowStyle, size, size, 20)
 	ns.UpdateSSGlows()
 end
 
@@ -151,7 +173,7 @@ end
 
 local function UpdateStormstrike(trustGCD)
 	local db = ns.db
-	if not (ss.inCombat and db and (db.ssAlert or db.ssSound)) then
+	if not (ss.inCombat and db and (db.ssAlert or db.ssSound or ns.ssTrackGlow)) then
 		ss.state = nil
 	else
 		local new = ReadStormstrike(trustGCD)
@@ -215,7 +237,7 @@ ssFrame:SetScript("OnUpdate", function(self, elapsed)
 	end
 	self.t = 0
 	local db = ns.db
-	if ss.inCombat and ss.state ~= "ready" and db and (db.ssAlert or db.ssSound) then
+	if ss.inCombat and ss.state ~= "ready" and db and (db.ssAlert or db.ssSound or ns.ssTrackGlow) then
 		ns.Run("stormstrike", UpdateStormstrike, false)
 	end
 end)

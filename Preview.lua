@@ -145,8 +145,12 @@ function BUILD.stormstrike(f)
 	icon:SetPoint("CENTER")
 	f.icon = icon
 	return function()
-		SetGlow(icon, ns.db.ssAlert)
-		return ns.db.ssAlert and "Stormstrike is ready" or "the glow is off"
+		local db = ns.db
+		SetGlow(icon, db.ssAlert or db.ssTrackGlow)
+		if db.ssAlert then
+			return "Stormstrike is ready"
+		end
+		return db.ssTrackGlow and "Stormstrike is ready (tracker icon only)" or "the glow is off"
 	end
 end
 

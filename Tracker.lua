@@ -461,6 +461,7 @@ function ns.BuildTracker()
 	ns.ForgetSpellCache() -- fresh answers for a build (spell data may have been missing earlier)
 	ns.Abandon(ns.trackHost) -- detached icons are children too: they go with it
 	ns.trackHost, ns.trackIcons = nil, {}
+	ns.ssTrackGlow = nil -- it lived on the old strip
 	movables = {}
 	ns.trackKnown = ns.TrackerKnownKey()
 	if db.trackLayout ~= "separate" then
@@ -564,6 +565,9 @@ function ns.BuildTracker()
 			holder.container = res
 		else
 			ns.Run("tracker " .. def.key, error, res)
+		end
+		if def.key == "stormstrike" and ns.BuildSSTrackGlow then
+			ns.Run("stormstrike tracker glow", ns.BuildSSTrackGlow, holder)
 		end
 		ns.trackIcons[#ns.trackIcons + 1] = holder
 	end

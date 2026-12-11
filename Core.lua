@@ -62,6 +62,7 @@ ns.DEFAULTS = {
 	trackPoints = {}, -- tracker key -> saved point of a detached icon
 	-- Stormstrike ready alert (in combat)
 	ssAlert = true, -- glow Stormstrike buttons while it is ready
+	ssTrackGlow = true, -- also glow the tracker's Stormstrike icon while it is ready
 	ssSound = true, -- sound when it comes off cooldown
 	ssSoundName = "strike", -- key of an ns.SOUNDS entry
 	-- pre-pull reminders
@@ -314,6 +315,9 @@ function ns.ReplaceSettings(t)
 	end
 	for k, default in pairs(ns.DEFAULTS) do
 		local v = t[k]
+		if v == nil and k == "ssTrackGlow" and t.ssAlert == false then
+			v = false -- older shared text: same rule as an older saved profile
+		end
 		if v == nil then
 			v = default
 		end
@@ -364,6 +368,11 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 			StormwatchDB = { setupPending = true }
 		elseif StormwatchDB == false then
 			StormwatchDB = {}
+		end
+		-- before 1.6 the Stormstrike glow was on the buttons only: whoever
+		-- switched it off does not want a new glow on the tracker either
+		if StormwatchDB.ssTrackGlow == nil and StormwatchDB.ssAlert == false then
+			StormwatchDB.ssTrackGlow = false
 		end
 		-- 1.1 saved the 5-stack sound as a kit ID: keep that choice
 		if StormwatchDB.alertSound == nil and StormwatchDB.soundKit ~= nil then
@@ -450,6 +459,13 @@ local function Status()
 			ns.ssGlowCount or 0,
 			db.ssAlert and "on" or "off",
 			db.ssSound and "on" or "off"
+		)
+	)
+	ns.Print(
+		("  Stormstrike glow on the tracker: %s"):format(
+			not db.ssTrackGlow and "off"
+				or ns.ssTrackGlow and "built"
+				or "not built (tracker or its Stormstrike icon off)"
 		)
 	)
 	ns.Print(("  Clearcasting alert: %s"):format(db.cc and (ns.ccBuilt and "built" or "not built") or "off"))
