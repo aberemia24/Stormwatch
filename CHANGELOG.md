@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0
+
+- New setting on the Stormstrike page: Glow the tracker icon. The Stormstrike icon in the tracker glows
+  like your action buttons while Stormstrike is ready in combat, so you can watch the tracker instead of
+  your bars. It needs the tracker's Stormstrike icon on and an enemy selected.
+- It works on its own: you can keep the glow on the tracker and turn it off on the bars.
+- If you had turned the Stormstrike glow off, the tracker glow starts off too.
+
 ## 1.5.0
 
 - Share your setup: the General page has Export, Import and Undo import. Export gives your settings and frame
