@@ -1,5 +1,5 @@
 -- Which action buttons hold a spell (Blizzard bars, ElvUI, Bartender4, Dominos).
--- Read out of combat only; the glow drivers built from this list are game-driven.
+-- Scan out of combat. Stormstrike can recheck an existing button during combat.
 local _, ns = ...
 
 local BAR_PREFIXES = {
@@ -51,7 +51,7 @@ local function SlotSpellName(slot)
 	end
 end
 
-local function Holds(btn, spell)
+function ns.ButtonHolds(btn, spell)
 	local name = SlotSpellName(ButtonAction(btn))
 	return name ~= nil and name == spell
 end
@@ -63,7 +63,7 @@ function ns.FindSpellButtons(spell)
 		return list
 	end
 	local function Try(btn)
-		if type(btn) == "table" and btn.GetObjectType and not seen[btn] and Holds(btn, spell) then
+		if type(btn) == "table" and btn.GetObjectType and not seen[btn] and ns.ButtonHolds(btn, spell) then
 			seen[btn] = true
 			list[#list + 1] = btn
 		end

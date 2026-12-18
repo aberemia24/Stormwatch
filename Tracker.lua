@@ -722,7 +722,7 @@ function ns.UpdateTargetIcons()
 end
 
 --------------------------------------------------
--- PRE-PULL REMINDERS (out of combat)
+-- SHIELD AND WEAPON REMINDERS
 --------------------------------------------------
 local reminder = CreateFrame("Frame", nil, UIParent)
 reminder:SetClampedToScreen(true)
@@ -944,13 +944,17 @@ local function AurasHidden()
 end
 
 -- true / false, or nil when the game does not let us see the answer
-local function PlayerHasAny(list)
+local function PlayerHasAny(list, combat)
 	for id in pairs(IdSet(list)) do
+		-- A restricted lookup can return nil even with a shield up.
+		if combat and C_Secrets and ns.Get(C_Secrets.ShouldSpellAuraBeSecret, id) == true then
+			return nil
+		end
 		local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
-		if ok and a ~= nil then
-			if ns.Secret(a) then
-				return nil
-			end
+		if not ok or ns.Secret(a) then
+			return nil
+		end
+		if a ~= nil then
 			return true
 		end
 	end
@@ -958,12 +962,12 @@ local function PlayerHasAny(list)
 end
 
 local function OffhandIsWeapon()
-	local item = GetInventoryItemID("player", 17)
+	local item = ns.Get(GetInventoryItemID, "player", 17)
 	if not item then
 		return false
 	end
-	local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(item)
-	return classID == 2
+	local ok, _, _, _, _, _, classID = pcall(C_Item.GetItemInfoInstant, item)
+	return ok and not ns.Secret(classID) and classID == 2
 end
 
 -- {hasEnchant, secondsLeft} for a weapon slot, or nil when unreadable
@@ -974,7 +978,7 @@ local function Imbue(slot)
 			return nil
 		end
 		for _, e in pairs(list) do
-			if type(e) ~= "table" or ns.Secret(e.hasEnchant) or ns.Secret(e.timeLeft) then
+			if ns.Secret(e) or type(e) ~= "table" or ns.Secret(e.hasEnchant) or ns.Secret(e.timeLeft) then
 				return nil
 			end
 			if e.hasEnchant == true then
@@ -1042,26 +1046,50 @@ function ns.SetRemindersEnabled(on)
 	ns.RefreshMovers()
 end
 
+-- Combat can start just before lockdown. Use the event for that first refresh.
+local fighting, remindUntil = false, 0
+local function ReminderCombatChanged(started)
+	fighting, remindUntil = started, 0
+	local db = ns.db
+	if not started and db.reminders and db.remindCombatOnly and db.remindAfterCombat then
+		remindUntil = GetTime() + 10
+		C_Timer.After(10, function()
+			ns.Run("reminders", ns.UpdateReminders)
+		end)
+	end
+	ns.UpdateReminders()
+end
+
 function ns.UpdateReminders()
 	local db = ns.db
 	if not (db and ns.active) then
 		return
 	end
-	if remindSample and not InCombatLockdown() then
+	local combat = fighting or InCombatLockdown()
+	if remindSample and not combat then
 		ShowReminder(ns.SampleLines())
 		return
 	end
-	if ns.unlocked and db.reminders and not InCombatLockdown() then
+	if ns.unlocked and db.reminders and not combat then
 		ns.StillText(reminder.text)
 		ShowReminder({ { text = "Reminders (drag me)" } })
 		return
 	end
-	if not db.reminders or InCombatLockdown() or UnitIsDeadOrGhost("player") or ns.Traveling() or AurasHidden() then
+	local visible = not combat
+	if db.remindCombatOnly then
+		visible = combat or (db.remindAfterCombat and GetTime() < remindUntil)
+	end
+	if not db.reminders or not visible or UnitIsDeadOrGhost("player") or ns.Traveling() then
 		reminder:Hide()
 		return
 	end
 	local lines = {}
-	if AnyKnown(SHIELDS) and PlayerHasAny(ns.TRACKER.shield.ids) == false then
+	local hidden = AurasHidden()
+	if hidden and not db.remindCombatOnly then
+		reminder:Hide()
+		return
+	end
+	if not hidden and AnyKnown(SHIELDS) and PlayerHasAny(ns.TRACKER.shield.ids, combat) == false then
 		lines[#lines + 1] = { text = ShieldName() .. " missing" }
 	end
 	if AnyKnown(IMBUES) then
@@ -1078,7 +1106,7 @@ function ns.UpdateReminders()
 			end
 		end
 	end
-	if ns.previewing and #lines == 0 then
+	if ns.previewing and not combat and #lines == 0 then
 		lines[1] = { text = ShieldName() .. " missing (preview)" }
 	end
 	if #lines > 0 then
@@ -1192,8 +1220,7 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 		if event == "PLAYER_REGEN_ENABLED" then
 			ns.ForgetSpellCache()
 		end
-		-- right away: hide the reminders the moment combat starts
-		ns.Run("reminders", ns.UpdateReminders)
+		ns.Run("reminders", ReminderCombatChanged, event == "PLAYER_REGEN_DISABLED")
 	elseif event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED" or event == "WEAPON_ENCHANT_CHANGED" then
 		-- player aura (target auras are handled above) or gear change
 		ns.QueueReminders()

@@ -19,14 +19,38 @@ local function StormstrikeName()
 	return ns.ssName
 end
 
+-- The duration API can exclude the GCD even between cooldown events.
+-- Pass a secret result straight to the client's alpha conversion.
+local function ButtonOpacity()
+	local duration = ns.Get(C_Spell.GetSpellCooldownDuration, ss.known, true)
+	if duration then
+		local zero = duration:IsZero()
+		if ns.Secret(zero) then
+			return C_CurveUtil.EvaluateColorValueFromBoolean(zero, 1, 0)
+		elseif type(zero) == "boolean" then
+			return zero and 1 or 0
+		end
+	end
+end
+
 -- Glows show exactly while Stormstrike is ready in combat (and in the preview)
 function ns.UpdateSSGlows()
 	local db = ns.db
 	local preview = not ss.inCombat and ns.previewing
 	local ready = ss.inCombat and ss.state == "ready"
-	local on = db and db.ssAlert and bindingsValid and (preview or ready) or false
-	for _, g in pairs(ns.ssGlows) do
-		g:SetShown(on == true)
+	local direct = db and db.ssAlert and db.ssIgnoreGCD and ss.inCombat and ss.known
+	local alpha = 1
+	local on = db and db.ssAlert and (preview or ready)
+	if direct and next(ns.ssGlows) then
+		local ok, value = pcall(ButtonOpacity)
+		if ok and (ns.Secret(value) or type(value) == "number") then
+			alpha, on = value, true
+		end
+	end
+	for btn, g in pairs(ns.ssGlows) do
+		local valid = bindingsValid or (direct and ns.Get(ns.ButtonHolds, btn, ns.ssName))
+		g:SetAlpha(alpha)
+		g:SetShown(on == true and valid == true)
 	end
 	-- the tracker icon does not depend on the action bars
 	if ns.ssTrackGlow then
@@ -34,8 +58,7 @@ function ns.UpdateSSGlows()
 	end
 end
 
--- A button can change actions during combat. Keep its old glow hidden until
--- we can safely rescan the bars, even if a cooldown event arrives first.
+-- After a bar change, only light buttons we can verify until the next scan.
 function ns.InvalidateSSGlows()
 	if bindingsValid then
 		bindingsValid = false
@@ -239,5 +262,11 @@ ssFrame:SetScript("OnUpdate", function(self, elapsed)
 	local db = ns.db
 	if ss.inCombat and ss.state ~= "ready" and db and (db.ssAlert or db.ssSound or ns.ssTrackGlow) then
 		ns.Run("stormstrike", UpdateStormstrike, false)
+	elseif ss.inCombat and db and db.ssAlert and db.ssIgnoreGCD then
+		if ss.known == nil then
+			ns.Run("stormstrike", UpdateStormstrike, false)
+		else
+			ns.Run("stormstrike buttons", ns.UpdateSSGlows)
+		end
 	end
 end)

@@ -41,6 +41,38 @@ V13 = {
 }
 '''
 
+SS_HELPERS = r'''
+-- a secret value: any arithmetic, comparison or indexing on it raises
+SECRET = setmetatable({}, {
+  __index = function() error("secret indexed") end, __add = function() error("secret arithmetic") end,
+  __sub = function() error("secret arithmetic") end, __lt = function() error("secret compared") end,
+  __le = function() error("secret compared") end, __concat = function() error("secret concatenated") end,
+})
+issecretvalue = function(v) return rawequal(v, SECRET) end
+cd = { isActive = false, isOnGCD = false, startTime = 0, duration = 0 }
+C_Spell.GetSpellCooldown = function() return cd end
+function unknownStormstrike()
+  C_Spell.GetSpellInfo = function() return nil end
+  C_SpellBook.IsSpellKnown = function() return false end
+end
+function ssLogin(saved)
+  login(saved or {})
+  ssPlayed = 0
+  ns.Count = function(k) if k == "ssSoundPlayed" then ssPlayed = ssPlayed + 1 end end
+  for _, f in ipairs(frames) do if f.events.SPELL_UPDATE_COOLDOWN and f.scripts.OnUpdate then poll = f end end
+  assert(poll)
+end
+function tick(dt) now = now + (dt or 0.2); poll.scripts.OnUpdate(poll, 0.2) end
+-- the pull is Stormstrike: its cooldown event comes out of combat, readable
+function opener(t, dur)
+  now = t or 100
+  cd = { isActive = true, isOnGCD = false, startTime = now, duration = dur or 6 }
+  fire("SPELL_UPDATE_COOLDOWN", 17364)
+end
+-- in combat start and duration are secret
+function hidden(active, gcd) cd = { isActive = active, isOnGCD = gcd, startTime = SECRET, duration = SECRET } end
+'''
+
 TESTS = {
     "every 1.3.0 setting keeps its range and choices": r'''
       for key, old in pairs(OLD) do
@@ -403,7 +435,32 @@ TESTS = {
     "picking a sound plays it, except in combat": r'''
       login(nil); played = {}; ns.ChangeSetting("alertSound", "mapPing"); assert(#played == 1 and played[1] == 3175)
       fight(true); played = {}; ns.ChangeSetting("ssSoundName", "bell"); assert(#played == 0 and ns.db.ssSoundName == "bell")''',
+    "combat options are opt-in for existing profiles": r'''
+      login({ ssAlert = true, reminders = true })
+      assert(ns.db.ssIgnoreGCD == false and ns.db.remindCombatOnly == false and ns.db.remindAfterCombat == false)
+      open(); assert(go("stormstrike").controls.ssIgnoreGCD)
+      local r = go("reminders").controls; assert(r.remindCombatOnly and r.remindAfterCombat); clean()''',
+    "Stormstrike button follows its own cooldown through a GCD without a tracker or reset": r'''
+      ActionButton1 = CreateFrame("Button"); ActionButton1.action = 1
+      ActionButton1.GetObjectType = function() return "Button" end
+      GetActionInfo = function() return "spell", ns.SS_ID end
+      local zero, ignore = false
+      C_Spell.GetSpellCooldownDuration = function(id, skip)
+        ignore = skip; return { IsZero = function() return zero end }
+      end
+      ssLogin({ tracker = false, ssTrackGlow = false, ssSound = false, ssIgnoreGCD = true })
+      local g = assert(ns.ssGlows[ActionButton1]); assert(not g:IsShown())
+      opener(100, 8); hidden(true, false); fight(true); assert(ignore and g.alpha == 0)
+      hidden(true, true); fire("SPELL_UPDATE_COOLDOWN"); zero = true; tick(8)
+      assert(g:IsShown() and g.alpha == 1 and ssPlayed == 0)
+      fire("ACTIONBAR_SLOT_CHANGED", 2); assert(g:IsShown())
+      GetActionInfo = function() return "item", 42 end; tick(); assert(not g:IsShown())
+      GetActionInfo = function() return "spell", ns.SS_ID end; tick(); assert(g:IsShown())
+      zero = SECRET; C_CurveUtil = { EvaluateColorValueFromBoolean = function(v, a, b)
+        if rawequal(v, SECRET) and a == 1 and b == 0 then return SECRET end end }
+      tick(); assert(rawequal(g.alpha, SECRET))
+      fight(false); assert(not g:IsShown() and g.alpha == 1); clean()''',
 }
 
 
-sys.exit(1 if run(TESTS, lambda: addon(OLD)) else 0)
+sys.exit(1 if run(TESTS, lambda: addon(OLD + SS_HELPERS)) else 0)

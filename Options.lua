@@ -187,6 +187,13 @@ Toggle(
 	"In combat, while it is off cooldown"
 )
 Toggle(
+	"ssIgnoreGCD",
+	"Ignore the global cooldown",
+	"With Glow when ready on, check Stormstrike's own cooldown even during the global cooldown. This only affects action buttons.",
+	ns.UpdateSSGlows,
+	"Glow as soon as Stormstrike's own cooldown ends"
+)
+Toggle(
 	"ssTrackGlow",
 	"Glow the tracker icon",
 	"Glows the Stormstrike icon of the tracker while Stormstrike is ready. Needs that icon on and an enemy selected.",
@@ -266,10 +273,23 @@ Slider("ccScale", "Size", { 0.5, 2, 0.05 }, "%.2f", Rebuild)
 -- Reminders
 Toggle(
 	"reminders",
-	"Pre-pull reminders",
+	"Shield and weapon reminders",
 	nil,
 	ns.SetRemindersEnabled,
-	"Out of combat: missing shield, missing or expiring weapon imbue"
+	"Missing shield or imbue, or an imbue about to expire"
+)
+Toggle(
+	"remindCombatOnly",
+	"Only show in combat",
+	"Show reminders in combat instead of before a pull. Hidden buff information can limit these checks.",
+	Reminders
+)
+Toggle(
+	"remindAfterCombat",
+	"Also show for 10 seconds after combat",
+	"With Only show in combat on, keep checking for missing buffs for 10 seconds after each fight.",
+	Reminders,
+	"Requires Only show in combat"
 )
 Slider("imbueWarn", "Warn when the imbue has less than", { 1, 15, 1 }, "%d min", Reminders)
 Slider("remindSize", "Text size", { 12, 64, 1 }, "%d", Sample)
@@ -393,7 +413,7 @@ ns.PAGES = {
 		key = "stormstrike",
 		name = "Stormstrike",
 		onKeys = { "ssAlert", "ssTrackGlow", "ssSound" },
-		rows = { "ssAlert", "ssTrackGlow", "ssSound", "ssSoundName" },
+		rows = { "ssAlert", "ssIgnoreGCD", "ssTrackGlow", "ssSound", "ssSoundName" },
 	},
 	{
 		key = "tracker",
@@ -410,6 +430,8 @@ ns.PAGES = {
 		onKeys = { "reminders" },
 		rows = {
 			"reminders",
+			"remindCombatOnly",
+			"remindAfterCombat",
 			"imbueWarn",
 			{ header = "Text" },
 			"remindSize",

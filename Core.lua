@@ -62,11 +62,14 @@ ns.DEFAULTS = {
 	trackPoints = {}, -- tracker key -> saved point of a detached icon
 	-- Stormstrike ready alert (in combat)
 	ssAlert = true, -- glow Stormstrike buttons while it is ready
+	ssIgnoreGCD = false,
 	ssTrackGlow = true, -- also glow the tracker's Stormstrike icon while it is ready
 	ssSound = true, -- sound when it comes off cooldown
 	ssSoundName = "strike", -- key of an ns.SOUNDS entry
 	-- pre-pull reminders
 	reminders = true,
+	remindCombatOnly = false,
+	remindAfterCombat = false,
 	imbueWarn = 5, -- minutes
 	remindPoint = { "CENTER", "UIParent", "CENTER", 0, 240 },
 	remindSize = 24, -- font height

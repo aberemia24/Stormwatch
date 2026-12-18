@@ -26,6 +26,32 @@ function still() return T.alpha == 1 and T.scale == 1 and T.point[3] == 0 end
 '''
 
 TESTS = {
+    "combat-only reminders start at the event and end immediately by default": r'''
+      ns.db.remindCombatOnly = true; ns.UpdateReminders(); assert(not R.shown)
+      EV.scripts.OnEvent(EV, "PLAYER_REGEN_DISABLED")
+      assert(R.shown and has("Shield missing") and has("weapon imbue missing"))
+      combat = true; shield = {}; imbue = 3600000; ns.UpdateReminders(); assert(not R.shown)
+      shield = nil; ns.UpdateReminders(); assert(R.shown)
+      combat = false; EV.scripts.OnEvent(EV, "PLAYER_REGEN_ENABLED"); assert(not R.shown)''',
+    "post-combat reminders expire ten seconds after the most recent fight": r'''
+      ns.db.remindCombatOnly, ns.db.remindAfterCombat = true, true
+      local function fight(on)
+        combat = on; EV.scripts.OnEvent(EV, on and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+      end
+      fight(true); fight(false); assert(R.shown); local first = table.remove(timers)
+      now = 105; fight(true); fight(false); now = 110; first(); assert(R.shown)
+      now = 114.9; ns.UpdateReminders(); assert(R.shown)
+      now = 115; flush(); assert(not R.shown)
+      ns.db.remindCombatOnly = false; ns.UpdateReminders(); assert(R.shown); fight(true); assert(not R.shown)''',
+    "unreadable shields do not trigger missing warnings or hide readable imbues": r'''
+      ns.db.remindCombatOnly = true; combat = true
+      C_Secrets = { ShouldSpellAuraBeSecret = function() return true end }
+      ns.UpdateReminders(); assert(R.shown and not has("Shield missing") and has("weapon imbue missing"))
+      C_Secrets = nil
+      C_UnitAuras.GetPlayerAuraBySpellID = function() error("restricted") end
+      ns.UpdateReminders(); assert(R.shown and not has("Shield missing") and has("weapon imbue missing"))
+      C_Item.GetWeaponEnchantInfo = function() error("restricted") end
+      ns.UpdateReminders(); assert(not R.shown)''',
     "each kind of line uses its own color": r'''
       imbue = 60000; ns.db.remindColor, ns.db.remindWarnColor = "ff112233", "ff445566"
       ns.UpdateReminders()

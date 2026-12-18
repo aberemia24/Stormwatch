@@ -30,7 +30,7 @@ Every feature is about what an Enhancement Shaman needs in a fight.
 |---|---|
 | **Stack overlay** | A retail-style image above your character that fills in with every stack. |
 | **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. Pick from four loud alert sounds or the game's own. |
-| **Stormstrike ready** | In combat, Stormstrike glows on your action bar and on its tracker icon while it is off cooldown, with its own sound when it comes back. |
+| **Stormstrike ready** | In combat, Stormstrike glows on your action bar and tracker when ready. Turn on **Ignore the global cooldown** with **Glow when ready** to light the button as soon as Stormstrike's own cooldown ends. The tracker and sound have separate settings. |
 | **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
 | **Shield number** | Your Lightning or Water Shield charges as a big number you can place anywhere. It shows white at 3 or more, yellow at 2 and orange at 1 when colors are supported. Otherwise it stays white. The option is off by default and appears on the Tracker icons page when the client can format counts. It also works with tracker icons off. |
 | **Talent procs** | Flurry (with its charges) and Improved Stormstrike, shown only if you have the talent and only while an enemy is selected. |
@@ -40,7 +40,7 @@ Every feature is about what an Enhancement Shaman needs in a fight.
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
 | **Settings with a preview** | Stormwatch has its own window. Each page shows a preview that changes as you change a setting. You can turn the overlay or all tracker icons off with one switch. |
 | **Share your setup** | Export your settings as text, frame positions included, and paste someone else's to use theirs. If you don't like the result, **Undo import** brings your old settings back. |
-| **Pre-pull reminders** | Out of combat: missing shield, missing or expiring weapon imbue. Choose the text's size, font, outline, colors and effect (pulse, bounce, blink and more). |
+| **Shield and weapon reminders** | By default, warnings for a missing shield or a missing or expiring imbue appear out of combat. Turn on **Only show in combat** to switch to combat warnings. You can also keep them on for 10 seconds after each fight. The game may hide buff information in combat. |
 
 It works **in combat**, including the parts the game normally hides from addons:
 Stormwatch hands the display to the game's own aura frames, so nothing has to be read or guessed.
