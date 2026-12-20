@@ -40,7 +40,7 @@ Every feature is about what an Enhancement Shaman needs in a fight.
 | **Clearcasting alert** | A clear alert when your next damage spell costs no mana. |
 | **Settings with a preview** | Stormwatch has its own window. Each page shows a preview that changes as you change a setting. You can turn the overlay or all tracker icons off with one switch. |
 | **Share your setup** | Export your settings as text, frame positions included, and paste someone else's to use theirs. If you don't like the result, **Undo import** brings your old settings back. |
-| **Shield and weapon reminders** | By default, warnings for a missing shield or a missing or expiring imbue appear out of combat. Turn on **Only show in combat** to switch to combat warnings. You can also keep them on for 10 seconds after each fight. The game may hide buff information in combat. |
+| **Shield and weapon reminders** | By default, warnings for a missing shield or a missing or expiring imbue appear out of combat. Turn on **Only show in combat** for combat warnings. Select **Keep shield reminder active during combat** to see a warning whenever your shield is missing, including after the last charge is used. You can also keep reminders on for 10 seconds after each fight. |
 
 It works **in combat**, including the parts the game normally hides from addons:
 Stormwatch hands the display to the game's own aura frames, so nothing has to be read or guessed.

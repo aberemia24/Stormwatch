@@ -868,6 +868,8 @@ local remindLines = {} -- what the reminder shows now
 local remindRun -- the chosen effect's run function
 local remindStart = 0
 local remindSample -- set while a settings sample shows
+local shieldDriver, shieldSlot, shieldRanks
+local shieldWarning
 
 -- Undo what an effect left on the text
 function ns.StillText(fs)
@@ -918,6 +920,9 @@ end
 
 function ns.StyleReminder()
 	ns.FontRemindText(reminder.text)
+	if shieldWarning then
+		ns.FontRemindText(shieldWarning.label)
+	end
 	local run = ns.RemindEffect()
 	-- only a new effect starts over: dragging a slider or a color, or a
 	-- rebuild, keeps the running one going
@@ -996,6 +1001,84 @@ local function ShieldName()
 	return (C_Spell and ns.Get(C_Spell.GetSpellName, id)) or (id == SHIELDS[2] and "Water Shield" or "Lightning Shield")
 end
 
+-- A direct aura lookup can stop working as soon as combat starts. Blizzard
+-- still drives the slot's shown state. Pass it straight to the alpha curve,
+-- without branching on a secret boolean. Keep the text effect on the child.
+local function AnimateShieldWarning(warning)
+	warning:SetAlpha(C_CurveUtil.EvaluateColorValueFromBoolean(shieldSlot:IsShown(), 0, 1))
+	if remindRun then
+		remindRun(warning.label, ns.RemindWave(remindStart), warning.lines)
+	end
+end
+
+function ns.BuildShieldWarning()
+	local db = ns.db
+	local enabled = db.remindCombatOnly
+		and db.remindShieldContinuous
+		and C_CurveUtil
+		and C_CurveUtil.EvaluateColorValueFromBoolean
+	if not enabled and not shieldDriver then
+		return
+	end
+	local def = ns.TRACKER.shield
+	local ids = IdSet(def.ids)
+	local ranks = SpellIDsKey(ids)
+	if enabled and shieldSlot and ranks == shieldRanks and not ns.initErrors.shieldWarning then
+		return
+	end
+	if shieldDriver then
+		shieldWarning:Hide()
+		ns.liveContainers[shieldDriver] = nil
+		shieldDriver:Hide()
+		shieldDriver, shieldSlot, shieldRanks = nil, nil, nil
+	end
+	if not enabled then
+		return
+	end
+	if not shieldWarning then
+		local warning = CreateFrame("Frame", nil, UIParent)
+		warning:Hide()
+		warning:SetClampedToScreen(true)
+		warning.label = warning:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+		ns.FontRemindText(warning.label)
+		warning:SetScript("OnUpdate", function(self)
+			if not ns.Run("shield warning", AnimateShieldWarning, self) then
+				self:Hide()
+			end
+		end)
+		shieldWarning = warning
+	end
+	-- The empty slot must stay live even with the tracker and digits off.
+	shieldDriver = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+	shieldDriver:SetSize(1, 1)
+	shieldDriver:SetPoint("CENTER")
+	shieldDriver:SetUnit(def.unit)
+	local driver = shieldDriver
+	shieldSlot = driver:AddAuraSlot("shieldWarning", def.filter, {
+		candidateFilters = { includeSpellIDs = ids },
+		initializeFrame = ns.SafeInit("shieldWarning", function(f)
+			f:SetAllPoints(driver)
+			pcall(f.SetMouseClickEnabled, f, false)
+			pcall(f.EnableMouseMotion, f, false)
+		end),
+	})
+	if shieldSlot then
+		shieldRanks = ranks
+		ns.TrackContainer(shieldDriver, def.unit)
+	end
+end
+
+local function ShowShieldWarning(hasImbues)
+	local w = shieldWarning
+	w.lines = { { text = ShieldName() .. " missing" } }
+	w.label:SetText(ns.RemindText(w.lines, 0))
+	w:SetSize(w.label:GetStringWidth(), w.label:GetStringHeight())
+	w:ClearAllPoints()
+	w:SetPoint("TOP", reminder, hasImbues and "BOTTOM" or "TOP")
+	AnimateShieldWarning(w)
+	w:Show()
+end
+
 -- Many events can ask for the reminders at once (an aura change fires
 -- several): check once, 0.2 s after the first request
 local remindQueued = false
@@ -1061,6 +1144,9 @@ local function ReminderCombatChanged(started)
 end
 
 function ns.UpdateReminders()
+	if shieldWarning then
+		shieldWarning:Hide()
+	end
 	local db = ns.db
 	if not (db and ns.active) then
 		return
@@ -1089,7 +1175,9 @@ function ns.UpdateReminders()
 		reminder:Hide()
 		return
 	end
-	if not hidden and AnyKnown(SHIELDS) and PlayerHasAny(ns.TRACKER.shield.ids, combat) == false then
+	local known = AnyKnown(SHIELDS)
+	local useSlot = combat and db.remindShieldContinuous and known and shieldSlot and not ns.initErrors.shieldWarning
+	if not useSlot and not hidden and known and PlayerHasAny(ns.TRACKER.shield.ids, combat) == false then
 		lines[#lines + 1] = { text = ShieldName() .. " missing" }
 	end
 	if AnyKnown(IMBUES) then
@@ -1113,6 +1201,9 @@ function ns.UpdateReminders()
 		ShowReminder(lines)
 	else
 		reminder:Hide()
+	end
+	if useSlot then
+		ShowShieldWarning(#lines > 0)
 	end
 end
 
@@ -1200,9 +1291,9 @@ ev:SetScript("OnEvent", function(self, event, unit, ...)
 		ns.QueueReminders()
 		local known = ns.TrackerKnownKey()
 		local trackerChanged = ns.db.tracker and ns.trackKnown and known ~= ns.trackKnown
-		local shieldChanged = ns.db.shieldNumber
-			and shieldKnown
-			and SpellIDsKey(IdSet(ns.TRACKER.shield.ids)) ~= shieldKnown
+		local ranks = (shieldKnown or shieldRanks) and SpellIDsKey(IdSet(ns.TRACKER.shield.ids))
+		local shieldChanged = (ns.db.shieldNumber and shieldKnown and ranks ~= shieldKnown)
+			or (shieldRanks and ranks ~= shieldRanks)
 		if trackerChanged or shieldChanged then
 			ns.Rebuild()
 		else

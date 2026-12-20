@@ -69,6 +69,7 @@ ns.DEFAULTS = {
 	-- pre-pull reminders
 	reminders = true,
 	remindCombatOnly = false,
+	remindShieldContinuous = false,
 	remindAfterCombat = false,
 	imbueWarn = 5, -- minutes
 	remindPoint = { "CENTER", "UIParent", "CENTER", 0, 240 },
@@ -279,6 +280,7 @@ function ns.Rebuild()
 			ns.Run("tracker", ns.BuildTracker)
 			ns.Run("shield number", ns.BuildShieldNumber)
 			ns.Run("reminder", ns.PlaceReminder)
+			ns.Run("shield warning", ns.BuildShieldWarning)
 			ns.Run("reminders", ns.UpdateReminders)
 			ns.Run("glows", ns.RefreshGlows)
 			-- the new frames start without sample art: carry the modes over

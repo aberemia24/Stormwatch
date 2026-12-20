@@ -271,6 +271,11 @@ Toggle(
 Slider("ccScale", "Size", { 0.5, 2, 0.05 }, "%.2f", Rebuild)
 
 -- Reminders
+local function CombatReminders()
+	ns.AfterCombat("shield warning", ns.BuildShieldWarning)
+	ns.QueueReminders()
+end
+
 Toggle(
 	"reminders",
 	"Shield and weapon reminders",
@@ -282,7 +287,14 @@ Toggle(
 	"remindCombatOnly",
 	"Only show in combat",
 	"Show reminders in combat instead of before a pull. Hidden buff information can limit these checks.",
-	Reminders
+	CombatReminders
+)
+Toggle(
+	"remindShieldContinuous",
+	"Keep shield reminder active during combat",
+	"Show the warning whenever your shield is missing, including after the last charge is used. Uses your chosen text effect.",
+	CombatReminders,
+	"Requires Only show in combat"
 )
 Toggle(
 	"remindAfterCombat",
@@ -431,6 +443,7 @@ ns.PAGES = {
 		rows = {
 			"reminders",
 			"remindCombatOnly",
+			"remindShieldContinuous",
 			"remindAfterCombat",
 			"imbueWarn",
 			{ header = "Text" },
