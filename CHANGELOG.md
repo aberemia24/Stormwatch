@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.7.2
+
+- Fixed "Keep shield reminder active during combat": it stopped with an error when a fight started. The
+  message is now meant to stay up until you cast a shield, and come back when the shield runs out.
+- The imbue timer now uses the longest enchant on your weapon, so a second, shorter one should no longer
+  make it look like your imbue is running out.
+- If you open a fight with Stormstrike, the ready sound now plays when its cooldown ends.
+- /swatch status lists the enchants on your weapons.
+
+## 1.7.1
+
+- New setting under Reminders: Keep shield reminder active during combat. It warns you whenever your shield
+  is missing, including after its last charge is used, with the text effect you chose. It is off at first
+  and needs Only show in combat.
+
+## 1.7.0
+
+- New setting on the Stormstrike page: Ignore the global cooldown. Your Stormstrike buttons glow as soon as
+  its own cooldown ends, even during the global cooldown. It is off at first, needs Glow when ready and
+  only affects action buttons.
+- Reminders can now show in combat instead of before a pull: turn on Only show in combat. The game hides
+  some buff information in combat, which can limit these checks.
+- With that on, Also show for 10 seconds after combat keeps the reminders up a little longer after each fight.
+
 ## 1.6.0
 
 - New setting on the Stormstrike page: Glow the tracker icon. The Stormstrike icon in the tracker glows
