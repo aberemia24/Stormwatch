@@ -86,7 +86,22 @@ local function obj(parent)
     self.slots = self.slots or {}
     self.slots[key] = f
     opts.initializeFrame(f)
+    -- like the game: no access to a built slot while aura data is secret
+    for _, k in ipairs({ "IsShown", "IsVisible", "GetAlpha", "SetAlpha", "SetPoint", "GetWidth", "Show", "Hide" }) do
+      local method = f[k]
+      f[k] = function(...)
+        if aurasSecret then error("calling '" .. k .. "' on bad self (Attempt to access forbidden object)") end
+        return method(...)
+      end
+    end
     return f
+  end
+  -- the game sizes the container: empty 1 wide, with a matching aura elementWidth
+  function o:AddAuraGroup(key, filter, opts)
+    assert(not combat, "aura group created in combat")
+    self.groups = self.groups or {}
+    self.groups[key] = { filter = filter, opts = opts }
+    opts.initializeFrame(obj(self))
   end
   function o:SetAlpha(a) self.alpha = a end
   function o:SetTextScale(a) self.scale = a end
@@ -155,12 +170,16 @@ function CreateFrame(kind, name, parent, template)
   if template == "ActionButtonSpellAlertTemplate" then
     o.ProcStartFlipbook, o.ProcLoopFlipbook, o.ProcStartAnim, o.ProcLoop = obj(o), obj(o), obj(o), obj(o)
   end
-  o.kind = kind
+  o.kind, o.template = kind, template
   if name then _G[name] = o end
   frames[#frames + 1] = o
   return o
 end
 function GetTime() return now end
+-- like Forever: a surname as the second result, and no realm name
+PLAYER_NAME, SURNAME = "Tester", "Testson"
+function UnitName() return PLAYER_NAME, SURNAME end
+function GetRealmName() return "" end
 keysDown = {}
 function IsKeyDown(key) return keysDown[key] == true end
 function GetLocale() return LOCALE end

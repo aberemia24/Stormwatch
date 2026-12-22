@@ -52,6 +52,16 @@ TESTS = {
       ns.UpdateReminders(); assert(R.shown and not has("Shield missing") and has("weapon imbue missing"))
       C_Item.GetWeaponEnchantInfo = function() error("restricted") end
       ns.UpdateReminders(); assert(not R.shown)''',
+    "a short enchant next to a fresh imbue is not an imbue running out": r'''
+      shield = {}; local list = { { hasEnchant = true, timeLeft = 280000 }, { hasEnchant = true, timeLeft = 1700000 } }
+      C_Item.GetWeaponEnchantInfo = function() return list end
+      ns.UpdateReminders(); assert(not R.shown)
+      list[1], list[2] = list[2], list[1]; ns.UpdateReminders(); assert(not R.shown)
+      list[1].timeLeft = 285000; ns.UpdateReminders(); assert(R.shown and has("imbue 4:45 left"), T.txt)
+      list = { { hasEnchant = false, timeLeft = 0 } }; ns.UpdateReminders(); assert(has("weapon imbue missing"))
+      list = { { hasEnchant = true, timeLeft = 90000, enchantID = 283, enchantType = 3 } }
+      assert(ns.EnchantStatus():find("main hand ID 283 type 3 (1:30 left)", 1, true), ns.EnchantStatus())
+      C_Item.GetWeaponEnchantInfo = function() error("restricted") end; assert(ns.EnchantStatus() == "none")''',
     "each kind of line uses its own color": r'''
       imbue = 60000; ns.db.remindColor, ns.db.remindWarnColor = "ff112233", "ff445566"
       ns.UpdateReminders()

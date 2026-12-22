@@ -868,7 +868,7 @@ local remindLines = {} -- what the reminder shows now
 local remindRun -- the chosen effect's run function
 local remindStart = 0
 local remindSample -- set while a settings sample shows
-local shieldDriver, shieldSlot, shieldRanks
+local shieldDriver, shieldRanks -- shieldRanks: the spell IDs it was built for, nil if not built
 local shieldWarning
 
 -- Undo what an effect left on the text
@@ -922,6 +922,7 @@ function ns.StyleReminder()
 	ns.FontRemindText(reminder.text)
 	if shieldWarning then
 		ns.FontRemindText(shieldWarning.label)
+		ns.FontRemindText(shieldWarning.ruler)
 	end
 	local run = ns.RemindEffect()
 	-- only a new effect starts over: dragging a slider or a color, or a
@@ -975,23 +976,50 @@ local function OffhandIsWeapon()
 	return ok and not ns.Secret(classID) and classID == 2
 end
 
--- {hasEnchant, secondsLeft} for a weapon slot, or nil when unreadable
+-- {hasEnchant, secondsLeft} for a weapon slot, or nil when unreadable. A weapon
+-- can carry more than one enchant at once: the one that lasts longest counts,
+-- so a short one next to a fresh imbue does not look like an imbue running out.
 local function Imbue(slot)
 	if C_Item and C_Item.GetWeaponEnchantInfo and Enum.WeaponSlot then
 		local list = ns.Get(C_Item.GetWeaponEnchantInfo, slot)
 		if type(list) ~= "table" then
 			return nil
 		end
+		local has, left = false, 0
 		for _, e in pairs(list) do
 			if ns.Secret(e) or type(e) ~= "table" or ns.Secret(e.hasEnchant) or ns.Secret(e.timeLeft) then
 				return nil
 			end
 			if e.hasEnchant == true then
-				return true, (e.timeLeft or 0) / 1000
+				has, left = true, math.max(left, (e.timeLeft or 0) / 1000)
 			end
 		end
-		return false, 0
+		return has, left
 	end
+end
+
+-- Every enchant the game reports on both weapons, for /swatch status
+function ns.EnchantStatus()
+	local out = {}
+	for _, s in ipairs({ { "MainHand", "main hand" }, { "OffHand", "off hand" } }) do
+		local slot = Enum.WeaponSlot and Enum.WeaponSlot[s[1]]
+		local list = slot and C_Item and ns.Get(C_Item.GetWeaponEnchantInfo, slot)
+		for _, e in pairs(type(list) == "table" and list or {}) do
+			if ns.Secret(e) or type(e) ~= "table" or ns.Secret(e.hasEnchant) or ns.Secret(e.timeLeft) then
+				out[#out + 1] = s[2] .. " hidden by the game"
+			elseif e.hasEnchant == true then
+				local id = ns.Secret(e.enchantID) and "?" or tostring(e.enchantID)
+				local kind = ns.Secret(e.enchantType) and "?" or tostring(e.enchantType)
+				out[#out + 1] = ("%s ID %s type %s (%s left)"):format(
+					s[2],
+					id,
+					kind,
+					FormatTime((e.timeLeft or 0) / 1000)
+				)
+			end
+		end
+	end
+	return #out > 0 and table.concat(out, ", ") or "none"
 end
 
 -- The shield this shaman uses: Water Shield once talented (Restoration), else
@@ -1001,78 +1029,92 @@ local function ShieldName()
 	return (C_Spell and ns.Get(C_Spell.GetSpellName, id)) or (id == SHIELDS[2] and "Water Shield" or "Lightning Shield")
 end
 
--- A direct aura lookup can stop working as soon as combat starts. Blizzard
--- still drives the slot's shown state. Pass it straight to the alpha curve,
--- without branching on a secret boolean. Keep the text effect on the child.
+-- The combat shield warning. In combat an addon can neither look the shield up
+-- nor touch an aura slot (even slot:IsShown() raises an error). But the game
+-- sizes a container that holds an aura GROUP: 1 wide when the group is empty,
+-- AWAY wide with a shield up. The text hangs from the container's right edge, so
+-- the game itself pushes it off the screen while there is a shield.
+local AWAY = 10000
+
 local function AnimateShieldWarning(warning)
-	warning:SetAlpha(C_CurveUtil.EvaluateColorValueFromBoolean(shieldSlot:IsShown(), 0, 1))
 	if remindRun then
 		remindRun(warning.label, ns.RemindWave(remindStart), warning.lines)
 	end
 end
 
+local function NewShieldWarning()
+	local warning = CreateFrame("Frame", nil, UIParent)
+	warning:Hide()
+	warning:SetClampedToScreen(true)
+	warning:SetPoint("TOP", reminder, "TOP")
+	-- where the label ends up is secret, so a second, hidden text is measured
+	warning.ruler = warning:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	warning.ruler:Hide()
+	-- only frames with this template may be anchored to a container with a group
+	warning.slider = CreateFrame("Frame", nil, warning, "DisableUntrustedLayoutScriptsTemplate")
+	warning.slider:SetSize(1, 1)
+	warning.label = warning.slider:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	ns.FontRemindText(warning.label)
+	ns.FontRemindText(warning.ruler)
+	warning:SetScript("OnUpdate", function(self)
+		if not ns.Run("shield warning", AnimateShieldWarning, self) then
+			self:Hide()
+		end
+	end)
+	return warning
+end
+
 function ns.BuildShieldWarning()
 	local db = ns.db
-	local enabled = db.remindCombatOnly
-		and db.remindShieldContinuous
-		and C_CurveUtil
-		and C_CurveUtil.EvaluateColorValueFromBoolean
+	local enabled = db.remindCombatOnly and db.remindShieldContinuous
 	if not enabled and not shieldDriver then
 		return
 	end
 	local def = ns.TRACKER.shield
 	local ids = IdSet(def.ids)
 	local ranks = SpellIDsKey(ids)
-	if enabled and shieldSlot and ranks == shieldRanks and not ns.initErrors.shieldWarning then
+	if enabled and ranks == shieldRanks and not ns.initErrors.shieldWarning then
 		return
 	end
 	if shieldDriver then
 		shieldWarning:Hide()
 		ns.liveContainers[shieldDriver] = nil
 		shieldDriver:Hide()
-		shieldDriver, shieldSlot, shieldRanks = nil, nil, nil
+		shieldDriver, shieldRanks = nil, nil
 	end
 	if not enabled then
 		return
 	end
-	if not shieldWarning then
-		local warning = CreateFrame("Frame", nil, UIParent)
-		warning:Hide()
-		warning:SetClampedToScreen(true)
-		warning.label = warning:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-		ns.FontRemindText(warning.label)
-		warning:SetScript("OnUpdate", function(self)
-			if not ns.Run("shield warning", AnimateShieldWarning, self) then
-				self:Hide()
-			end
-		end)
-		shieldWarning = warning
-	end
-	-- The empty slot must stay live even with the tracker and digits off.
-	shieldDriver = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
-	shieldDriver:SetSize(1, 1)
-	shieldDriver:SetPoint("CENTER")
-	shieldDriver:SetUnit(def.unit)
-	local driver = shieldDriver
-	shieldSlot = driver:AddAuraSlot("shieldWarning", def.filter, {
+	shieldWarning = shieldWarning or NewShieldWarning()
+	-- Not a child of the warning: it has to stay live while the warning is hidden
+	local driver = CreateFrame("AuraContainer", nil, UIParent, "CustomAuraContainerTemplate")
+	shieldDriver = driver
+	driver:SetSize(1, 1)
+	driver:SetPoint("LEFT", shieldWarning, "CENTER")
+	driver:SetUnit(def.unit)
+	driver:AddAuraGroup("shieldWarning", def.filter, {
 		candidateFilters = { includeSpellIDs = ids },
+		maxFrameCount = 1,
+		layout = { elementWidth = AWAY, elementHeight = 1 },
 		initializeFrame = ns.SafeInit("shieldWarning", function(f)
-			f:SetAllPoints(driver)
+			f:SetSize(1, 1)
 			pcall(f.SetMouseClickEnabled, f, false)
 			pcall(f.EnableMouseMotion, f, false)
 		end),
 	})
-	if shieldSlot then
-		shieldRanks = ranks
-		ns.TrackContainer(shieldDriver, def.unit)
-	end
+	shieldWarning.slider:ClearAllPoints()
+	shieldWarning.slider:SetPoint("CENTER", driver, "RIGHT", -1, 0)
+	ns.TrackContainer(driver, def.unit)
+	shieldRanks = ranks
 end
 
 local function ShowShieldWarning(hasImbues)
 	local w = shieldWarning
 	w.lines = { { text = ShieldName() .. " missing" } }
-	w.label:SetText(ns.RemindText(w.lines, 0))
-	w:SetSize(w.label:GetStringWidth(), w.label:GetStringHeight())
+	local text = ns.RemindText(w.lines, 0)
+	w.label:SetText(text)
+	w.ruler:SetText(text)
+	w:SetSize(w.ruler:GetStringWidth(), w.ruler:GetStringHeight())
 	w:ClearAllPoints()
 	w:SetPoint("TOP", reminder, hasImbues and "BOTTOM" or "TOP")
 	AnimateShieldWarning(w)
@@ -1176,8 +1218,12 @@ function ns.UpdateReminders()
 		return
 	end
 	local known = AnyKnown(SHIELDS)
-	local useSlot = combat and db.remindShieldContinuous and known and shieldSlot and not ns.initErrors.shieldWarning
-	if not useSlot and not hidden and known and PlayerHasAny(ns.TRACKER.shield.ids, combat) == false then
+	local gameDriven = combat
+		and db.remindShieldContinuous
+		and known
+		and shieldRanks
+		and not ns.initErrors.shieldWarning
+	if not gameDriven and not hidden and known and PlayerHasAny(ns.TRACKER.shield.ids, combat) == false then
 		lines[#lines + 1] = { text = ShieldName() .. " missing" }
 	end
 	if AnyKnown(IMBUES) then
@@ -1202,7 +1248,7 @@ function ns.UpdateReminders()
 	else
 		reminder:Hide()
 	end
-	if useSlot then
+	if gameDriven then
 		ShowShieldWarning(#lines > 0)
 	end
 end

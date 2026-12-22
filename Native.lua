@@ -9,6 +9,10 @@
 --   * several slots with the same filter all receive the same aura;
 --   * SetApplicationBar(bar, {minApplications = lo, maxApplications = hi}):
 --     bar range lo..hi, value = stacks, bar shown only from lo stacks on.
+--   * once built, a slot frame and its children are off limits to us while the
+--     game hides aura data (combat, PvP matches, encounters): any call on them,
+--     even IsShown() or anchoring to them, raises "Attempt to access forbidden
+--     object". To react to a missing aura, anchor to a container with a group.
 local _, ns = ...
 
 local STAGES = { 1028136, 1028137, 1028138, 1028139, 450927 } -- retail maelstrom_weapon_1..4, full

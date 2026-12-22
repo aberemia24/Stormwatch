@@ -508,6 +508,7 @@ local function Status()
 				or ("|cffff6060not built|r" .. (shieldError and (" (" .. shieldError .. ")") or ""))
 		)
 	)
+	ns.Print("  weapon enchants: " .. ns.EnchantStatus())
 	for key, err in pairs(ns.initErrors or {}) do
 		ns.Print(("  |cffff6060slot '%s' failed to build:|r %s"):format(key, err))
 	end

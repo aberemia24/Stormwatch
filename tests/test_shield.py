@@ -25,9 +25,11 @@ function CreateFrame(kind, name, parent, template)
     local add = o.AddAuraSlot
     function o:SetUnit(unit) self.unit = unit end
     function o:UpdateAllAuras()
-      if self.warningSlot then
+      local group = self.groups and self.groups.shieldWarning
+      if group then
         local aura = shieldAuras[self.unit]
-        self.slots.shieldWarning:SetShown(aura and self.warningSlot.candidateFilters.includeSpellIDs[aura.id])
+        local up = aura and group.filter == "HELPFUL" and group.opts.candidateFilters.includeSpellIDs[aura.id]
+        self.w = up and group.opts.layout.elementWidth or 1
       end
       local slot = self.shieldSlot
       if not (slot and slot.fs) then return end
@@ -38,7 +40,6 @@ function CreateFrame(kind, name, parent, template)
     function o:AddAuraSlot(key, filter, opts)
       local init, slot = opts.initializeFrame, { container = self, filter = filter, opts = opts }
       slots[key] = slot
-      if key == "shieldWarning" then self.warningSlot = opts end
       if key == "shieldNumber" then
         self.shieldSlot = slot
         if failShieldSlot then return nil end
@@ -56,6 +57,23 @@ function CreateFrame(kind, name, parent, template)
     end
   end
   return o
+end
+-- the combat shield warning: its frame, its container, and whether the text is on screen
+function warning()
+  for _, f in ipairs(frames) do if rawget(f, "slider") then return f end end
+end
+function driver()
+  for c in pairs(ns.liveContainers) do if c.groups and c.groups.shieldWarning then return c end end
+end
+function warns()
+  local w, d = warning(), driver()
+  if not (w and d and w:IsVisible()) then return false end
+  assert(w.slider.template == "DisableUntrustedLayoutScriptsTemplate" and w.label.parent == w.slider)
+  local p, to, edge, x = unpack(w.slider.point)
+  assert(p == "CENTER" and to == d and edge == "RIGHT" and d.point[1] == "LEFT" and d.point[2] == w)
+  local off = d.w + x
+  assert(off == 0 or off > 5000, off)
+  return off == 0 and w.label.txt:find("Shield missing") ~= nil
 end
 function handle(key)
   for _, f in ipairs(frames) do
@@ -90,64 +108,53 @@ end
 
 TESTS = {
     "combat warning blinks until a shield is cast and resumes after its last charge": r'''
-      local secret = {}
-      issecretvalue = function(v) return rawequal(v, secret) end
-      C_CurveUtil = { EvaluateColorValueFromBoolean = function(v, yes, no)
-        assert(rawequal(v, secret)); return shieldAuras.player and yes or no
-      end }
       login({ tracker = false, shieldNumber = false, remindCombatOnly = true,
         remindShieldContinuous = true, remindAfterCombat = true, remindEffect = "blink", remindSpeed = 1 })
-      local driver = assert(slots.shieldWarning).container
-      assert(driver.unit == "player" and ns.liveContainers[driver] == "player")
-      local slot = driver.slots.shieldWarning
-      function slot:IsShown() return secret end
+      local d = assert(driver()); assert(d.unit == "player" and d:IsVisible() and not warns())
+      -- in combat the game hides auras and refuses any call on a built aura slot
+      aurasSecret = true
       C_Secrets = { ShouldSpellAuraBeSecret = function() return true end }
       C_UnitAuras.GetPlayerAuraBySpellID = function() error("restricted") end
-      fight(true); flush()
-      local w
-      for _, f in ipairs(frames) do
-        if f.scripts.OnUpdate and f.label and f.label.txt and f.label.txt:find("Shield missing") then w = f end
-      end
-      assert(w and w:IsVisible() and w.alpha == 1)
+      fire("UNIT_AURA", "player"); fight(true); flush()
+      local w = warning(); assert(warns())
       local function tick(dt) now = now + dt; w.scripts.OnUpdate(w) end
       tick(0.5); assert(w.label.alpha == 0.1); tick(0.5); assert(w.label.alpha == 1)
+      for _ = 1, 30 do tick(2); ns.UpdateReminders(); assert(warns()) end
       shieldAuras.player = { id = 52127, charges = 1 }; fire("UNIT_AURA", "player"); tick(1)
-      assert(w.alpha == 0 and reminderFrame():IsVisible() and reminderFrame().text.txt:find("imbue missing"))
-      shieldAuras.player = nil; fire("UNIT_AURA", "player"); tick(1); assert(w.alpha == 1)
+      assert(not warns() and reminderFrame():IsVisible() and reminderFrame().text.txt:find("imbue missing"))
+      shieldAuras.player = nil; fire("UNIT_AURA", "player"); tick(1); assert(warns())
       tick(0.5); assert(w.label.alpha == 0.1); tick(0.5); assert(w.label.alpha == 1)
-      C_UnitAuras.GetPlayerAuraBySpellID = function() end
+      C_UnitAuras.GetPlayerAuraBySpellID = function() end; aurasSecret = false
       fight(false); assert(not w:IsShown() and reminderFrame().text.txt:find("Shield missing"))
       now = now + 10; flush(); assert(not reminderFrame():IsShown()); clean()''',
     "native shield warning follows player aura changes with no imbue warning": r'''
-      C_CurveUtil = { EvaluateColorValueFromBoolean = function(v, yes, no) return v and yes or no end }
-      imbue = 3600000; login({ tracker = false }); assert(not slots.shieldWarning)
+      imbue = 3600000; login({ tracker = false }); assert(not driver())
       assert(ns.db.remindShieldContinuous == false)
-      ns.ChangeSetting("remindShieldContinuous", true); flush(); assert(not slots.shieldWarning)
+      ns.ChangeSetting("remindShieldContinuous", true); flush(); assert(not driver())
       ns.ChangeSetting("remindCombatOnly", true); flush()
-      local driver = slots.shieldWarning.container
+      local d = assert(driver())
       shieldAuras.player = { id = 324, charges = 1 }; fire("UNIT_AURA", "player"); fight(true)
-      local w
-      for _, f in ipairs(frames) do
-        if f.scripts.OnUpdate and f.label and f.label.txt and f.label.txt:find("Shield missing") then w = f end
-      end
-      assert(w and w.alpha == 0 and not reminderFrame():IsShown())
-      shieldAuras.player = nil; fire("UNIT_AURA", "player"); w.scripts.OnUpdate(w)
-      assert(w.alpha == 1 and w:IsVisible())
-      shieldAuras.player = { id = 52127, charges = 3 }; fire("UNIT_AURA", "player"); w.scripts.OnUpdate(w)
-      assert(w.alpha == 0)
+      assert(warning():IsVisible() and not warns() and not reminderFrame():IsShown())
+      shieldAuras.player = nil; fire("UNIT_AURA", "player"); assert(warns())
+      shieldAuras.player = { id = 52127, charges = 3 }; fire("UNIT_AURA", "player"); assert(not warns())
       fight(false); ns.ChangeSetting("remindCombatOnly", false); flush()
-      assert(not w:IsShown() and not ns.liveContainers[driver]); clean()''',
+      assert(not warning():IsShown() and not ns.liveContainers[d]); clean()''',
     "existing combat profiles keep the old shield check until the separate switch is on": r'''
-      C_CurveUtil = { EvaluateColorValueFromBoolean = function(v, yes, no) return v and yes or no end }
       login({ reminders = true, remindCombatOnly = true, remindAfterCombat = true })
-      assert(ns.db.remindShieldContinuous == false and not slots.shieldWarning)
+      assert(ns.db.remindShieldContinuous == false and not driver())
       open(); local list = go("reminders"); assert(list.controls.remindShieldContinuous); W:Hide()
       ns.ChangeSetting("remindShieldContinuous", true); flush()
-      local driver = assert(slots.shieldWarning).container
-      assert(ns.liveContainers[driver] == "player")
+      local d = assert(driver())
       ns.ChangeSetting("remindShieldContinuous", false); flush()
-      assert(not ns.liveContainers[driver] and ns.db.remindCombatOnly and ns.db.remindAfterCombat)
+      assert(not ns.liveContainers[d] and ns.db.remindCombatOnly and ns.db.remindAfterCombat)
       fight(true); assert(reminderFrame().text.txt:find("Shield missing")); fight(false); clean()''',
+    "the combat warning turned on in a fight waits for its end, and a new shield rank rebuilds it": r'''
+      local setRank = simulateRank(324, "Lightning Shield", 900001)
+      login({ remindCombatOnly = true }); fight(true)
+      ns.ChangeSetting("remindShieldContinuous", true); flush(); assert(not driver()); fight(false)
+      local d = assert(driver()); setRank(900002); fire("SPELLS_CHANGED"); flush()
+      assert(driver() ~= d and driver().groups.shieldWarning.opts.candidateFilters.includeSpellIDs[900002])
+      fight(true); assert(warns()); fight(false); clean()''',
     "3+ white, 2 yellow, 1 orange, also with the tracker off": r'''
       login({ shieldNumber = true, tracker = false, overlay = false }); clean()
       local host, slot = ns.shieldHost, slots.shieldNumber
