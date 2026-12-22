@@ -375,8 +375,8 @@ TESTS = {
       assert(db.minimap == minimap and minimap == minimapTable and minimap.hide == false and db.learnedIds[99] and db.setupPending and db.windowPoint[4] == 7)
       fire("PLAYER_LOGOUT")
       for _, k in ipairs({ "importUndo", "probe", "probeOn", "farseerCD", "soundKit" }) do assert(db[k] == nil, k) end
-      ns.RunProbe("on"); ns.Count("afterReset"); fire("PLAYER_LOGOUT")
-      local probe = db.probe.session
+      ns.RunProbe("on"); ns.Count("afterReset"); fight(true); fight(false); fire("PLAYER_LOGOUT")
+      local probe = db.probe.sessions["Tester Testson"][1]
       assert(probe.counters.beforeReset == nil and probe.notes.beforeReset == nil and probe.counters.afterReset == 1)
       db.point[4] = 50; assert(ns.DEFAULTS.point[4] == 0)
       fight(true); SlashCmdList.STORMWATCH("reset"); assert(db.point[4] == 50)''',
@@ -460,6 +460,93 @@ TESTS = {
         if rawequal(v, SECRET) and a == 1 and b == 0 then return SECRET end end }
       tick(); assert(rawequal(g.alpha, SECRET))
       fight(false); assert(not g:IsShown() and g.alpha == 1); clean()''',
+    "Stormstrike: a real cooldown (isOnGCD false) sounds once when it ends": r'''
+      ssLogin(); fight(true); hidden(true, false); fire("SPELL_UPDATE_COOLDOWN", 17364)
+      now = now + 6; hidden(false, false); fire("SPELL_UPDATE_COOLDOWN"); assert(ssPlayed == 1)
+      tick(2); tick(); assert(ssPlayed == 1); clean()''',
+    "Stormstrike: an active read with isOnGCD nil stays unknown and ends silently": r'''
+      ssLogin(); fight(true); hidden(true, nil); fire("SPELL_UPDATE_COOLDOWN", 17364)
+      now = now + 6; hidden(false, nil); fire("SPELL_UPDATE_COOLDOWN"); tick(2); assert(ssPlayed == 0); clean()''',
+    "Stormstrike: a GCD read (isOnGCD true) changes nothing": r'''
+      ssLogin({ ssTrackGlow = true }); fight(true); hidden(false, false); fire("SPELL_UPDATE_COOLDOWN")
+      assert(ns.ssTrackGlow:IsShown())
+      hidden(true, true); fire("SPELL_UPDATE_COOLDOWN"); assert(ns.ssTrackGlow:IsShown())
+      hidden(true, false); fire("SPELL_UPDATE_COOLDOWN"); assert(not ns.ssTrackGlow:IsShown())
+      hidden(true, true); fire("SPELL_UPDATE_COOLDOWN"); now = now + 6; hidden(false, false); tick()
+      assert(ssPlayed == 1 and ns.ssTrackGlow:IsShown()); clean()''',
+    "Stormstrike opener: the cooldown event before the fight, ended by an event: one sound": r'''
+      ssLogin(); opener(100, 6); fight(true); hidden(true, true); fire("SPELL_UPDATE_COOLDOWN")
+      tick(); assert(ssPlayed == 0)
+      now = 106.1; hidden(false, nil); fire("SPELL_UPDATE_COOLDOWN"); assert(ssPlayed == 1)
+      tick(2); tick(2); assert(ssPlayed == 1); clean()''',
+    "Stormstrike opener: nothing else cast, the poll finds it ready: one sound": r'''
+      ssLogin(); opener(100, 6); fight(true); hidden(true, nil)
+      for _ = 1, 20 do tick(0.2) end; assert(ssPlayed == 0)
+      now = 106.1; hidden(false, nil); tick(0); assert(ssPlayed == 1)
+      for _ = 1, 10 do tick(1.5) end; assert(ssPlayed == 1); clean()''',
+    "Stormstrike opener: as the first cooldown event of the session": r'''
+      ssLogin(); opener(100, 6)
+      fight(true); hidden(true, nil); now = 106.1; hidden(false, nil); tick(0); assert(ssPlayed == 1); clean()''',
+    "Stormstrike opener: after SPELLS_CHANGED": r'''
+      ssLogin(); fire("SPELLS_CHANGED"); opener(100, 6); fire("SPELLS_CHANGED")
+      fight(true); hidden(true, nil); now = 106.1; hidden(false, nil); tick(0); assert(ssPlayed == 1); clean()''',
+    "Stormstrike opener: secret values at combat entry keep the stored end": r'''
+      ssLogin(); opener(100, 6); hidden(true, nil); fight(true)
+      now = 106.1; hidden(false, nil); tick(0); assert(ssPlayed == 1); clean()''',
+    "Stormstrike opener: a second pull during the same cooldown still counts": r'''
+      ssLogin(); fight(true); now = 100; hidden(true, false); fire("SPELL_UPDATE_COOLDOWN", 17364)
+      now = 101; fight(false)
+      cd = { isActive = true, isOnGCD = false, startTime = 100, duration = 6 }; fire("PLAYER_REGEN_ENABLED")
+      now = 103; hidden(true, nil); fight(true); tick(0.2); assert(ssPlayed == 0)
+      now = 106.1; hidden(false, nil); tick(0); assert(ssPlayed == 1)
+      tick(2); assert(ssPlayed == 1); clean()''',
+    "Stormstrike opener: back-to-back pulls, the fight ends on cooldown, one sound": r'''
+      ssLogin(); fight(true); now = 100; hidden(true, false); fire("SPELL_UPDATE_COOLDOWN", 17364)
+      -- combat ends: start and duration readable again
+      combat = false; fighting = false; cd = { isActive = true, isOnGCD = false, startTime = 100, duration = 6 }
+      now = 101; fire("PLAYER_REGEN_ENABLED")
+      now = 102; hidden(true, nil); fight(true); assert(ssPlayed == 0)
+      now = 106.1; hidden(false, nil); tick(0); assert(ssPlayed == 1)
+      tick(2); tick(2); assert(ssPlayed == 1); clean()''',
+    "Stormstrike opener: no cooldown event before the fight, nothing played": r'''
+      ssLogin(); now = 100; fight(true); hidden(false, nil); tick(); tick(2); assert(ssPlayed == 0); clean()''',
+    "Stormstrike opener: a readable zero or GCD-only duration is not an opener": r'''
+      ssLogin(); now = 100; cd = { isActive = false, isOnGCD = false, startTime = 0, duration = 0 }
+      fire("SPELL_UPDATE_COOLDOWN"); fight(true); hidden(false, nil); tick(); tick(2); assert(ssPlayed == 0)
+      fight(false); now = 200; cd = { isActive = true, isOnGCD = true, startTime = 200, duration = 1.5 }
+      fire("SPELL_UPDATE_COOLDOWN"); fight(true); hidden(true, nil); tick(0.5)
+      now = 201.6; hidden(false, nil); tick(); tick(2); assert(ssPlayed == 0); clean()''',
+    "Stormstrike opener: a GCD-only read before the pull keeps the stored end": r'''
+      ssLogin(); opener(100, 6)
+      now = 105; cd = { isActive = true, isOnGCD = true, startTime = 105, duration = 1.5 }; fire("SPELL_UPDATE_COOLDOWN")
+      hidden(true, nil); fight(true); now = 106.1; hidden(false, nil); tick(0); assert(ssPlayed == 1)
+      fight(false); now = 200; cd = { isActive = false, isOnGCD = false, startTime = 0, duration = 0 }; fire("SPELL_UPDATE_COOLDOWN")
+      now = 201; cd = { isActive = true, isOnGCD = true, startTime = 201, duration = 1.5 }; fire("SPELL_UPDATE_COOLDOWN")
+      hidden(true, nil); fight(true); now = 203; hidden(false, nil); tick(0); tick(2); assert(ssPlayed == 1); clean()''',
+    "Stormstrike opener: a stored end already past at the next pull plays nothing": r'''
+      ssLogin(); opener(100, 6); now = 300; hidden(true, nil); fight(true); tick()
+      now = 306.1; hidden(false, nil); tick(0); tick(2); assert(ssPlayed == 0); clean()''',
+    "Stormstrike opener: an unknown spell reads nothing and plays nothing": r'''
+      unknownStormstrike(); local reads = 0
+      C_Spell.GetSpellCooldown = function(id) if id == 17364 then reads = reads + 1 end return cd end
+      ssLogin(); opener(100, 6); fight(true); hidden(true, nil); now = 106.1; hidden(false, nil); tick(); tick(2)
+      assert(ssPlayed == 0 and reads == 0, reads); clean()''',
+    "Stormstrike opener: a secret read and no stored end: no error, no sound": r'''
+      ssLogin(); now = 100; hidden(true, nil); fire("SPELL_UPDATE_COOLDOWN", 17364)
+      fight(true); tick(); now = 106.1; hidden(false, nil); tick(); tick(2); assert(ssPlayed == 0); clean()
+      C_Spell.GetSpellCooldown = function() error("API failed") end
+      fight(false); fire("SPELL_UPDATE_COOLDOWN"); fight(true); tick(); assert(ssPlayed == 0)
+      C_Spell.GetSpellCooldown = function() return SECRET end
+      fight(false); fire("SPELL_UPDATE_COOLDOWN"); fight(true); tick(); assert(ssPlayed == 0); clean()''',
+    "Stormstrike opener: with every Stormstrike alert off, a sound turned on mid-fight stays quiet": r'''
+      ssLogin({ ssAlert = false, ssSound = false, ssTrackGlow = false }); opener(100, 6); fight(true)
+      ns.ChangeSetting("ssSound", true); hidden(true, nil); tick()
+      now = 106.1; hidden(false, nil); tick(); tick(2); assert(ssPlayed == 0); clean()''',
+    "Stormstrike opener: a different Stormstrike ID forgets the stored end": r'''
+      ssLogin(); opener(100, 6)
+      C_Spell.GetSpellInfo = function() return { spellID = 2 } end; fire("SPELLS_CHANGED")
+      cd = { isActive = true, isOnGCD = false, startTime = SECRET, duration = SECRET }
+      fight(true); now = 106.1; hidden(false, nil); tick(0); tick(2); assert(ssPlayed == 0); clean()''',
 }
 
 

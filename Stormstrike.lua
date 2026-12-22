@@ -216,6 +216,53 @@ local function UpdateStormstrike(trustGCD)
 	ns.UpdateSSGlows()
 end
 
+-- Out of combat a cooldown's start and duration are readable. Remember when
+-- a real Stormstrike cooldown (longer than a GCD) ends, so a fight opened
+-- with Stormstrike, whose cooldown event comes before the fight starts, begins
+-- in "cd" and sounds when it ends. A failed or secret read keeps what is stored.
+local function RememberCooldown()
+	if ss.known == nil then
+		ss.known = StormstrikeSpell()
+	end
+	if ss.known ~= ss.cdSpell then
+		ss.cdEnd, ss.cdSpell = nil, nil
+	end
+	local db = ns.db
+	if not (ss.known and C_Spell and db and (db.ssAlert or db.ssSound or ns.ssTrackGlow)) then
+		return
+	end
+	local ok, cd = pcall(C_Spell.GetSpellCooldown, ss.known)
+	if not ok or ns.Secret(cd) or type(cd) ~= "table" then
+		return
+	end
+	local start, duration = cd.startTime, cd.duration
+	if ns.Secret(start) or ns.Secret(duration) or type(start) ~= "number" or type(duration) ~= "number" then
+		return
+	end
+	if duration > 1.5 then
+		ss.cdEnd = start + duration
+	elseif duration <= 0 or not (ss.cdEnd and ss.cdEnd > GetTime()) then
+		-- a GCD-only read (the cooldown's last moments under a GCD) keeps a
+		-- stored end that is still ahead; nothing left (0) clears it
+		ss.cdEnd = nil
+	end
+	ss.cdSpell = ss.known
+end
+
+-- A new fight: start in "cd" when a remembered cooldown is still running,
+-- otherwise read the flags (a first read is never "ready again")
+local function StartFight()
+	RememberCooldown()
+	local db = ns.db
+	local on = db and (db.ssAlert or db.ssSound or ns.ssTrackGlow)
+	if on and ss.known and ss.cdEnd and ss.cdEnd > GetTime() + 0.2 then
+		ss.state = "cd"
+		ns.UpdateSSGlows()
+	else
+		UpdateStormstrike(false)
+	end
+end
+
 local ssFrame = CreateFrame("Frame")
 ssFrame:RegisterEvent("PLAYER_LOGIN")
 ssFrame:SetScript("OnEvent", function(self, event)
@@ -233,16 +280,21 @@ ssFrame:SetScript("OnEvent", function(self, event)
 		return
 	end
 	if event == "PLAYER_REGEN_DISABLED" then
-		-- a new fight: forget the last one's state, read it fresh
+		-- a new fight: forget the last one's state, read it fresh (or start
+		-- in "cd" when the pull itself was Stormstrike)
 		ss.inCombat, ss.state = true, nil
 		ss.known = nil
-		ns.Run("stormstrike", UpdateStormstrike, false)
+		ns.Run("stormstrike", StartFight)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		ss.inCombat, ss.state = false, nil
 		ns.Run("stormstrike", ns.UpdateSSGlows)
+		-- a cooldown still running now counts for the next pull
+		ns.Run("stormstrike", RememberCooldown)
 	elseif event == "SPELL_UPDATE_COOLDOWN" then
 		if ss.inCombat then
 			ns.Run("stormstrike", UpdateStormstrike, true)
+		else
+			ns.Run("stormstrike", RememberCooldown)
 		end
 	elseif event == "SPELLS_CHANGED" then
 		ss.known = nil
