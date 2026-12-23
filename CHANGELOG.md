@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.0
+
+- New ready alert for your shocks: in combat, your Earth, Flame and Frost Shock buttons glow while their
+  shared cooldown is ready. The glow is on at first; you can turn it off on the Ready alerts page.
+- You can also turn on a sound for when your shocks come off cooldown, and pick which one. It is off at first.
+- The shocks have their own Ignore the global cooldown setting, like Stormstrike.
+- The Stormstrike page is now called Ready alerts and has a section for Stormstrike and one for the shocks.
+  Your Stormstrike settings stay as they were.
+- The setup window has the shock glow and sound too, and /swatch status lists both alerts.
+
 ## 1.7.2
 
 - Fixed "Keep shield reminder active during combat": it stopped with an error when a fight started. The
