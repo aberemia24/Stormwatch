@@ -31,6 +31,7 @@ Every feature is about what an Enhancement Shaman needs in a fight.
 | **Stack overlay** | A retail-style image above your character that fills in with every stack. |
 | **5 stacks** | The overlay pulses, Lightning Bolt glows on your action bar, and a sound plays. Pick from four loud alert sounds or the game's own. |
 | **Stormstrike ready** | In combat, Stormstrike glows on your action bar and tracker when ready. Turn on **Ignore the global cooldown** with **Glow when ready** to light the button as soon as Stormstrike's own cooldown ends. The tracker and sound have separate settings. |
+| **Shocks ready** | In combat, your Earth, Flame and Frost Shock buttons glow while their shared cooldown is ready. You can also turn on a sound for it. |
 | **Tracker icons** | Flame Shock on your target, the Stormstrike debuff, your Lightning / Water Shield charges and Rage of the Farseer. Borders turn yellow, then orange, then red as they run out. |
 | **Shield number** | Your Lightning or Water Shield charges as a big number you can place anywhere. It shows white at 3 or more, yellow at 2 and orange at 1 when colors are supported. Otherwise it stays white. The option is off by default and appears on the Tracker icons page when the client can format counts. It also works with tracker icons off. |
 | **Talent procs** | Flurry (with its charges) and Improved Stormstrike, shown only if you have the talent and only while an enemy is selected. |

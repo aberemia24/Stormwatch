@@ -216,6 +216,8 @@ TESTS = {
       ns.ChangeSetting("overlay", false); assert(not p.overlay:IsShown())
       _, p = go("stormstrike"); assert(p.icon.glows.ring:IsShown()); ns.ChangeSetting("ssAlert", false); assert(p.icon.glows.ring:IsShown())
       assert(W.stage.caption.txt:find("tracker icon only", 1, true)); ns.ChangeSetting("ssTrackGlow", false); assert(not p.icon.glows.ring:IsShown())
+      assert(p.shock.glows.ring:IsShown() and W.stage.caption.txt:find("shocks are ready", 1, true))
+      ns.ChangeSetting("shockAlert", false); assert(not p.shock.glows.ring:IsShown() and W.stage.caption.txt:find("glows are off", 1, true))
       _, p = go("tracker"); assert(p.icons.shield:IsShown()); ns.ChangeSetting("trackShield", false); assert(not p.icons.shield:IsShown())
       ns.ChangeSetting("tracker", false); for _, i in pairs(p.icons) do assert(not i:IsShown()) end
       _, p = go("clearcasting")
@@ -283,6 +285,7 @@ TESTS = {
       for _, p in ipairs(ns.PAGES) do
         assert(W.nav[p.key].diamond:IsShown() == (p.key ~= "general"))
         if p.onKeys then
+          for _, key in ipairs(p.onKeys) do ns.ChangeSetting(key, true) end
           assert(lit(p.key), p.key)
           for i, key in ipairs(p.onKeys) do ns.ChangeSetting(key, false); assert(lit(p.key) == (i < #p.onKeys), key) end
           ns.ChangeSetting(p.onKeys[1], true); assert(lit(p.key))

@@ -77,7 +77,6 @@ local CHECK = {
 	16257, -- Flurry (buff, rank 1)
 	1223031, -- Improved Stormstrike (talent)
 	1238931, -- Improved Stormstrike (buff)
-	1223030, -- Shamanistic Focus
 	17364, -- Stormstrike
 	425336, -- Rage of the Farseer
 	16166, -- Lightning Mastery

@@ -242,7 +242,7 @@ end
 -- 5-stack sound. Two triggers, whichever fires first (at most once per 2 s):
 -- the game showing our "5 stacks" bar (OnShow), and Lightning Bolt turning
 -- free and instant (polled in combat, only when the game lets us read it).
--- Its throttle is its own: the Stormstrike sound below does not share it.
+-- Its throttle is its own: the ready sounds (Ready.lua) do not share it.
 local lastAlert = 0
 local function PlayAlert(force, source)
 	local db = ns.db
@@ -623,7 +623,7 @@ local function BuildGlow(btn)
 	return host
 end
 
--- shared with the Stormstrike glow (Stormstrike.lua)
+-- shared with the ready glows (Ready.lua)
 ns.GlowArt, ns.GlowSize, ns.ButtonSize = GlowArt, GlowSize, ButtonSize
 
 -- Out of combat only: (re)attach glows to the buttons that hold Lightning Bolt
@@ -655,7 +655,7 @@ function ns.RefreshGlows()
 		end
 	end
 	if ns.RefreshSSGlows then
-		ns.Run("stormstrike glows", ns.RefreshSSGlows)
+		ns.Run("ready glows", ns.RefreshSSGlows)
 	end
 end
 

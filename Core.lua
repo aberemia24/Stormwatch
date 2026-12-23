@@ -66,6 +66,11 @@ ns.DEFAULTS = {
 	ssTrackGlow = true, -- also glow the tracker's Stormstrike icon while it is ready
 	ssSound = true, -- sound when it comes off cooldown
 	ssSoundName = "strike", -- key of an ns.SOUNDS entry
+	-- shock ready alert (in combat; Earth, Flame and Frost Shock share a cooldown)
+	shockAlert = true,
+	shockIgnoreGCD = false,
+	shockSound = false,
+	shockSoundName = "bell",
 	-- pre-pull reminders
 	reminders = true,
 	remindCombatOnly = false,
@@ -459,13 +464,17 @@ local function Status()
 		("  Lightning Bolt buttons that will glow: %d (glow %s)"):format(ns.glowCount or 0, db.glow and "on" or "off")
 	)
 	ns.Print(("  glow drivers built: %d"):format(n))
-	ns.Print(
-		("  Stormstrike buttons that glow when ready: %d (glow %s, sound %s)"):format(
-			ns.ssGlowCount or 0,
-			db.ssAlert and "on" or "off",
-			db.ssSound and "on" or "off"
+	for _, a in ipairs(ns.READY) do
+		ns.Print(
+			("  %s buttons that glow when ready: %d (glow %s, sound %s%s)"):format(
+				a.name,
+				a.count,
+				db[a.glowKey] and "on" or "off",
+				db[a.soundKey] and "on" or "off",
+				ns.ReadyKnown(a) and "" or ", not known"
+			)
 		)
-	)
+	end
 	ns.Print(
 		("  Stormstrike glow on the tracker: %s"):format(
 			not db.ssTrackGlow and "off"

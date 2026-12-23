@@ -20,6 +20,7 @@ local STEPS = {
 				{ key = "overlay", label = "Maelstrom overlay" },
 				{ key = "glow", label = "Lightning Bolt glow" },
 				{ key = "ssAlert", label = "Stormstrike glow" },
+				{ key = "shockAlert", label = "Shock glow" },
 				{ key = "tracker", label = "Tracker icons" },
 			},
 			{
@@ -42,6 +43,11 @@ local STEPS = {
 				{ header = "When Stormstrike is ready" },
 				"ssSound",
 				{ key = "ssSoundName", auditionCurrent = true },
+			},
+			{
+				{ header = "When your shocks are ready" },
+				"shockSound",
+				{ key = "shockSoundName", auditionCurrent = true },
 			},
 		},
 	},
@@ -121,12 +127,13 @@ end
 
 local function CloseSoundMenu()
 	if setup.step == 2 then
-		local controls = setup.steps[2].lists[1].controls
-		for _, key in ipairs({ "alertSound", "ssSoundName" }) do
-			local dropdown = controls[key]
-			if dropdown:IsMenuOpen() then
-				dropdown:CloseMenu()
-				return true
+		for _, list in ipairs(setup.steps[2].lists) do
+			for _, key in ipairs({ "alertSound", "ssSoundName", "shockSoundName" }) do
+				local dropdown = list.controls[key]
+				if dropdown and dropdown:IsMenuOpen() then
+					dropdown:CloseMenu()
+					return true
+				end
 			end
 		end
 	end

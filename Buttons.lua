@@ -1,5 +1,5 @@
 -- Which action buttons hold a spell (Blizzard bars, ElvUI, Bartender4, Dominos).
--- Scan out of combat. Stormstrike can recheck an existing button during combat.
+-- Scan out of combat. The ready alerts can recheck an existing button during combat.
 local _, ns = ...
 
 local BAR_PREFIXES = {
@@ -90,7 +90,7 @@ end
 -- Bars changed: re-scan out of combat, at most once per 0.2 s
 local queued = false
 function ns.ButtonsChanged()
-	ns.Run("invalidate stormstrike buttons", ns.InvalidateSSGlows)
+	ns.Run("invalidate ready glows", ns.InvalidateSSGlows)
 	if queued then
 		return
 	end

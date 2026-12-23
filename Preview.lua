@@ -6,6 +6,7 @@ local _, ns = ...
 local YELLOW = { 1, 0.82, 0.1 }
 local ORANGE = { 1, 0.45, 0 }
 local DARK = { 0, 0, 0 }
+local EARTH_SHOCK = 8042 -- stands for all three shocks
 
 -- Sizes are drawn at a fixed share of the real one, chosen so that the largest
 -- setting still fits: every step of a size slider can be seen
@@ -142,15 +143,22 @@ end
 
 function BUILD.stormstrike(f)
 	local icon = SpellIcon(f, ns.SS_ID, 56)
-	icon:SetPoint("CENTER")
-	f.icon = icon
+	icon:SetPoint("CENTER", -60, 0)
+	local shock = SpellIcon(f, EARTH_SHOCK, 56)
+	shock:SetPoint("CENTER", 60, 0)
+	f.icon, f.shock = icon, shock
 	return function()
 		local db = ns.db
 		SetGlow(icon, db.ssAlert or db.ssTrackGlow)
-		if db.ssAlert then
-			return "Stormstrike is ready"
+		SetGlow(shock, db.shockAlert)
+		local parts = {}
+		if db.ssAlert or db.ssTrackGlow then
+			parts[1] = db.ssAlert and "Stormstrike is ready" or "Stormstrike is ready (tracker icon only)"
 		end
-		return db.ssTrackGlow and "Stormstrike is ready (tracker icon only)" or "the glow is off"
+		if db.shockAlert then
+			parts[#parts + 1] = "shocks are ready"
+		end
+		return #parts > 0 and table.concat(parts, ", ") or "the glows are off"
 	end
 end
 
@@ -311,14 +319,16 @@ function BUILD.setup(f)
 	art:SetAllPoints()
 	art:SetTexture(ns.STAGES[ns.MAX])
 	local bolt = SpellIcon(f, ns.BOLT_ID, 46)
-	bolt:SetPoint("CENTER", -170, 14)
+	bolt:SetPoint("CENTER", -180, 14)
 	local strike = SpellIcon(f, ns.SS_ID, 46)
-	strike:SetPoint("CENTER", -105, 14)
+	strike:SetPoint("CENTER", -124, 14)
+	local shock = SpellIcon(f, EARTH_SHOCK, 46)
+	shock:SetPoint("CENTER", -68, 14)
 	local icons = {}
 	for i, key in ipairs({ "flameShock", "shield" }) do
 		local sample = SAMPLE[key]
 		local icon = SpellIcon(f, ns.TRACKER[key].ids[1], 36)
-		icon:SetPoint("CENTER", -30 + (i - 1) * 42, 14)
+		icon:SetPoint("CENTER", -14 + (i - 1) * 42, 14)
 		local c = sample.border or DARK
 		icon.border:SetColorTexture(c[1], c[2], c[3])
 		local text =
@@ -344,6 +354,7 @@ function BUILD.setup(f)
 	holder:SetPoint("BOTTOM", 0, 26)
 	local text = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	text:SetPoint("CENTER")
+	f.shock = shock
 	f.overlay, f.bolt, f.strike, f.icons, f.digits, f.cc, f.reminder = over, bolt, strike, icons, digits, cc, holder
 
 	return function()
@@ -351,6 +362,7 @@ function BUILD.setup(f)
 		over:SetShown(db.overlay)
 		SetGlow(bolt, db.glow)
 		SetGlow(strike, db.ssAlert)
+		SetGlow(shock, db.shockAlert)
 		for _, icon in ipairs(icons) do
 			icon:SetShown(db.tracker)
 		end

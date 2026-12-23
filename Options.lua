@@ -174,7 +174,7 @@ Toggle(
 Choice("glowStyle", "Glow style", {
 	{ "proc", "Blizzard proc animation" },
 	{ "ring", "Classic ring" },
-}, Rebuild, "Also used for Stormstrike.")
+}, Rebuild, "Also used for the ready alerts.")
 Toggle("sound", "Play a sound", "Plays when you reach 5 stacks.")
 Choice("alertSound", "Sound", sounds, Hear, "Plays when you reach 5 stacks.")
 
@@ -206,6 +206,24 @@ Toggle(
 )
 Toggle("ssSound", "Play a sound", "Plays in combat when Stormstrike comes off cooldown.")
 Choice("ssSoundName", "Sound", sounds, Hear)
+
+-- Shocks
+Toggle(
+	"shockAlert",
+	"Glow when ready",
+	"Glows every Earth, Flame and Frost Shock button, as they share one cooldown. Uses the glow style from the Maelstrom page.",
+	Rebuild,
+	"In combat, while they are off cooldown"
+)
+Toggle(
+	"shockIgnoreGCD",
+	"Ignore the global cooldown",
+	"With Glow when ready on, check the shocks' own cooldown even during the global cooldown.",
+	ns.UpdateSSGlows,
+	"Glow as soon as the shocks' own cooldown ends"
+)
+Toggle("shockSound", "Play a sound", "Plays in combat when your shocks come off cooldown.")
+Choice("shockSoundName", "Sound", sounds, Hear)
 
 -- Tracker icons
 Toggle("tracker", "Show tracker icons", "The icon bar and the icons you moved off it.", Rebuild)
@@ -423,9 +441,21 @@ ns.PAGES = {
 	},
 	{
 		key = "stormstrike",
-		name = "Stormstrike",
-		onKeys = { "ssAlert", "ssTrackGlow", "ssSound" },
-		rows = { "ssAlert", "ssIgnoreGCD", "ssTrackGlow", "ssSound", "ssSoundName" },
+		name = "Ready alerts",
+		onKeys = { "ssAlert", "ssTrackGlow", "ssSound", "shockAlert", "shockSound" },
+		rows = {
+			{ header = "Stormstrike" },
+			"ssAlert",
+			"ssIgnoreGCD",
+			"ssTrackGlow",
+			"ssSound",
+			"ssSoundName",
+			{ header = "Shocks" },
+			"shockAlert",
+			"shockIgnoreGCD",
+			"shockSound",
+			"shockSoundName",
+		},
 	},
 	{
 		key = "tracker",

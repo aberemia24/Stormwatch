@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: |cff3fa9ffStormwatch|r
-## Notes: Enhancement Shaman helper for WoW Forever that works in combat: Maelstrom Weapon overlay and Lightning Bolt glow, Stormstrike ready glow, tracker icons for Flame Shock, Stormstrike, shields and talent procs, Clearcasting alert and pre-pull reminders.
+## Notes: Enhancement Shaman helper for WoW Forever that works in combat: Maelstrom Weapon overlay and Lightning Bolt glow, Stormstrike and shock ready glows, tracker icons for Flame Shock, Stormstrike, shields and talent procs, Clearcasting alert and pre-pull reminders.
 ## Author: Ere
 ## Version: @project-version@
 ## Category: Class

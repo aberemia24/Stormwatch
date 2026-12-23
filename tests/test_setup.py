@@ -80,7 +80,7 @@ SINGLE = {
       flush(); assert(ns.shieldHost.colored == false); clean()''',
     "each setup switch changes its own remaining preview sample immediately": r'''
       login(nil); local p = S().stage.pages.setup
-      for key, sample in pairs({ glow = p.bolt.glows.proc, ssAlert = p.strike.glows.proc,
+      for key, sample in pairs({ glow = p.bolt.glows.proc, ssAlert = p.strike.glows.proc, shockAlert = p.shock.glows.proc,
           tracker = p.icons[1], cc = p.cc, reminders = p.reminder }) do
         assert(sample:IsShown(), key)
         toggle(key); assert(not sample:IsShown(), key)
@@ -159,8 +159,8 @@ SINGLE = {
     "Escape closes the open sound menu first and preserves keyboard propagation": r'''
       login(nil); next(); assert(not setupKey("W"))
       local controls = S().steps[2].lists[1].controls
-      for _, key in ipairs({ "alertSound", "ssSoundName" }) do
-        local dropdown = controls[key]; dropdown:SetMenuOpen(true)
+      for _, key in ipairs({ "alertSound", "ssSoundName", "shockSoundName" }) do
+        local dropdown = controls[key] or S().steps[2].lists[2].controls[key]; dropdown:SetMenuOpen(true)
         assert(setupKey("ESCAPE") and not dropdown:IsMenuOpen())
         assert(shown() and S().step == 2 and ns.db.setupPending == true)
         assert(not setupKey("W", "OnKeyUp"))
