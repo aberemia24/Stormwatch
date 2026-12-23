@@ -18,7 +18,7 @@ Core.lua
 Mover.lua
 Buttons.lua
 Native.lua
-Stormstrike.lua
+Ready.lua
 Tracker.lua
 Options.lua
 Share.lua
