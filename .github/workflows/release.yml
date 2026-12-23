@@ -1,4 +1,4 @@
-# Push a tag like v1.0.1 and this builds the zip, attaches it to a GitHub release
+# Push a tag like v1.0.1 and this runs the tests and lint (ci.yml), builds the zip, attaches it to a GitHub release
 # and uploads it to CurseForge (needs the CF_API_KEY repository secret and
 # "## X-Curse-Project-ID" in Stormwatch.toc) and to Wago (needs the
 # WAGO_API_TOKEN secret and "## X-Wago-ID"; skipped while either is missing).
@@ -13,14 +13,18 @@ permissions:
   contents: write
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: ci
     runs-on: ubuntu-latest
     env:
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
       WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
       GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: BigWigsMods/packager@v2

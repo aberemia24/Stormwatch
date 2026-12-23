@@ -25,6 +25,7 @@ Maelstrom Weapon addon for Enhancement Shamans on World of Warcraft: Forever (`#
 ## Running and verifying
 
 - Lint from the workspace root: `scripts/check.ps1 addons/Stormwatch`. A W113 undefined-variable warning on an API name usually means it does not exist in Forever.
+- CI (`.github/workflows/ci.yml`) runs the tests and luacheck on every push, and a release tag publishes only when they pass. It lints with this repo's own trimmed `.luacheckrc`: after using a new Blizzard API, regenerate it from the workspace root with `python -I scripts/gen_luacheckrc.py --addon Stormwatch`.
 - Format with the workspace's StyLua: `../../tools/stylua/stylua.exe .`; its tab-indent `stylua.toml` and `.styluaignore` (keeps `Libs/` untouched) live in the workspace root.
 - In-game test loop: the maintainer runs `/reload`, then `python -I scripts/bugs.py 10 Stormwatch` from the workspace root prints the latest Lua errors. SavedVariables are written only on /reload or logout.
 
